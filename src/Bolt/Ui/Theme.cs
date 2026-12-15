@@ -43,8 +43,8 @@ public sealed class Theme
     /// <summary>The theme's scale, from 0.25 to 4. The GUI multiplies its own scale by it.</summary>
     public float Scale => Number(Find(null, null, ThemeValues.ScaleKey));
 
-    /// <summary>Reads a theme file. A bad line throws <see cref="FormatException"/> naming the file and the
-    /// line.</summary>
+    /// <summary>Reads a theme file. Keys it does not set come from the dark built-in theme. A bad line throws
+    /// <see cref="FormatException"/> naming the file and the line.</summary>
     public static Theme Load(string path)
     {
         string text = File.ReadAllText(path);

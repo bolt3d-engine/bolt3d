@@ -94,7 +94,7 @@ while (window.IsOpen)
         gui.Label("Options", "title");
         if (gui.CheckBox("Sound", ref sound)) prefs.Set("sound", sound);
         if (gui.Slider("Volume", ref volume, 0, 1)) prefs.Set("volume", volume);
-        gui.TextField("Name", ref name);
+        if (gui.TextField("Name", ref name)) prefs.Set("player.name", name);
         using (gui.Row())
         {
             if (gui.Button("Quit", "danger")) window.Close();
@@ -125,20 +125,25 @@ while (window.IsOpen)
   shown: `"Play##2"`. Two controls with the same text in one panel are told apart by their order. Panels and scroll
   regions take an id of their own. The GUI keeps state (focus, caret, scroll, press) only per id, and drops the state
   of an id not seen for 120 frames.
-- A text field takes the keys when clicked, or on Enter or the pad's A while it has the focus. Held Left, Right,
-  Backspace and Delete repeat after 0.5 s, 30 times a second. Ctrl+A selects all, Ctrl+C and Ctrl+V copy and paste
-  (Command on macOS), and Enter or Escape give the keys back. A line break in the value is kept but shows as a space;
-  a paste keeps only its first line.
+- A text field takes the keys when clicked, or on Enter or the pad's A while it has the focus (Space does not give
+  them). Held Left, Right, Backspace and Delete repeat after 0.5 s, 30 times a second. Ctrl+A selects all, Ctrl+C,
+  Ctrl+X and Ctrl+V copy, cut and paste (Command on macOS), and Enter or Escape give the keys back. A line break in
+  the value is kept but shows as a space; a paste keeps only its first line.
 - Keys and the gamepad move between controls by default: Tab and Shift+Tab, Up and Down (or the pad's d-pad), Left
   and Right on a slider, Enter, Space or the pad's A to press. `KeysEnabled = false` leaves the keys and the gamepad to
-  the game; a text field the player clicked still types. The GUI reads `window.Gamepads[0]`. It never consumes input:
-  the game sees the same keys and mouse.
-- `WantsMouse` and `WantsKeys` describe the last `End`: the pointer was over a panel or held a press on a control, or a
-  text field had the keys or a key moved the focus. Check them before the game takes a click or a key. `Back` is true
-  in a frame where the player pressed the gamepad's second face button, or Escape when no text field has the keys
-  (while one has them, Escape leaves the field instead). It is never true while `KeysEnabled` is false.
-- `SoundRequested` is raised with the full path of a theme's `sound` when a control that has one is clicked. The GUI
-  plays nothing itself; play it with `Bolt.Audio` or anything else.
+  the game; a text field the player clicked still types. A HUD drawn over gameplay usually sets `KeysEnabled = false`,
+  so the player's keys and pad stay the game's. The GUI reads `window.Gamepads[0]`. It never consumes input: the game
+  sees the same keys and mouse.
+- Only keys and the pad give a button, check box or slider the focus. Clicking one clears the focus, so a HUD button
+  clicked once is not pressed again by the player's Space; clicking a text field gives it the focus and the keys.
+- `WantsMouse` and `WantsKeys` describe the last `End`: the pointer was over a panel, a control or a scroll region, or
+  held a press on a control; a text field had the keys, or a key or the pad's A moved the focus or acted on a control.
+  Check them before the game takes a click or a key. `Back` is true in a frame where the player pressed the gamepad's
+  second face button, or Escape when no text field has the keys (while one has them, Escape leaves the field instead).
+  It is never true while `KeysEnabled` is false.
+- `SoundRequested` is raised with the full path of a theme's `sound` when a button or check box that has one is
+  clicked or pressed (other controls raise none). The GUI plays nothing itself; play it with `Bolt.Audio` or anything
+  else.
 
 ### Themes
 
@@ -161,8 +166,8 @@ button.sound = click.wav
   (`#rgb`, `#rrggbb` or `#rrggbbaa`); `radius`, `border`, `padding` and `spacing` (GUI units); `font` (a name and a
   size: `builtin`, a font file, or an installed family); `image` (a path and the border in pixels that keeps its size
   when the image is stretched as a 9-slice); `sound` (a path). `fill-color` is the accent: a slider's fill, a progress
-  bar's fill and a ticked check box. The global keys are `scale` (0.25 to 4) and `font`, with the properties as
-  defaults for every control.
+  bar's fill, a ticked check box and a text field's selection. The global keys are `scale` (0.25 to 4) and `font`,
+  with the properties as defaults for every control.
 - `Theme.Dark` (the default) and `Theme.Light` are the built-ins; each get is a fresh copy. They are plain stand-ins
   for now; a later plan gives them the approved look, with the same keys.
 - `Theme.Load(path)` reads a file; paths in it are relative to its folder. `Theme.Parse(text)` reads text. Keys not set

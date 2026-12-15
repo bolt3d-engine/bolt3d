@@ -236,7 +236,8 @@ public sealed partial class Gui
 
     /// <summary>Opens a panel: a rectangle of the screen whose content is laid out as a column inside its padding.
     /// The anchor says which point of the screen <paramref name="x"/> and <paramref name="y"/> measure from; on the
-    /// right and bottom anchors they measure inward. The id names the panel's controls: <c>"options/Volume"</c>.</summary>
+    /// right and bottom anchors they measure inward. The id names the panel's controls:
+    /// <c>"options/Volume"</c>.</summary>
     public IDisposable Panel(string id, float x, float y, float width, float height, Anchor anchor = Anchor.TopLeft,
         string? cls = null)
     {

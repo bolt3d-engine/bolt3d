@@ -2,8 +2,8 @@ using System.Numerics;
 
 namespace Bolt.Ui;
 
-/// <summary>One open block of the GUI (a panel, row, column, grid or scroll region) and its cursor: where the next control goes. All
-/// values are in GUI units. Disposing it closes the block.</summary>
+/// <summary>One open block of the GUI (a panel, row, column, grid or scroll region) and its cursor: where the next
+/// control goes. All values are in GUI units. Disposing it closes the block.</summary>
 internal sealed class GuiLayout : IDisposable
 {
     internal enum Kind { Panel, Column, Row, Grid, Scroll }
@@ -32,12 +32,6 @@ internal sealed class GuiLayout : IDisposable
     /// <summary>A scroll region's state, or null for the other blocks.</summary>
     public Gui.ScrollState? Scroll { get; private set; }
 
-    /// <summary>A scroll region's id, or null for the other blocks.</summary>
-    public string? ScrollId { get; private set; }
-
-    /// <summary>A scroll region's class, or null.</summary>
-    public string? Class { get; private set; }
-
     /// <summary>Opens a panel at a rectangle, its content laid out as a column inside the padding.</summary>
     public void StartPanel(string name, string id, Rect rect, float padding, float spacing)
     {
@@ -45,8 +39,6 @@ internal sealed class GuiLayout : IDisposable
         PanelId = id;
         Panel = rect;
         Scroll = null;
-        ScrollId = null;
-        Class = null;
         Start(Kind.Panel, rect.X + padding, rect.Y + padding, MathF.Max(0, rect.Width - 2 * padding), spacing, 1);
     }
 
@@ -57,22 +49,17 @@ internal sealed class GuiLayout : IDisposable
         PanelId = null;
         Panel = default;
         Scroll = null;
-        ScrollId = null;
-        Class = null;
         Start(kind, x, y, width, spacing, columns);
     }
 
     /// <summary>Opens a scroll region at a rectangle; its content is laid out as a column of a width, from the
     /// region's top moved up by the scroll offset.</summary>
-    public void StartScroll(string name, string id, string? cls, Rect region, float contentWidth, float spacing,
-        Gui.ScrollState state)
+    public void StartScroll(string name, Rect region, float contentWidth, float spacing, Gui.ScrollState state)
     {
         Name = name;
         PanelId = null;
         Panel = region;
         Scroll = state;
-        ScrollId = id;
-        Class = cls;
         Start(Kind.Scroll, region.X, region.Y - state.Offset, contentWidth, spacing, 1);
     }
 

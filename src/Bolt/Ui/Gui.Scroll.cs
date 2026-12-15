@@ -75,7 +75,7 @@ public sealed partial class Gui
                 default, NumberOf("scroll", cls, "radius"), NumberOf("scroll", cls, "border"));
         }
         var block = Rent();
-        block.StartScroll(name, key, cls, region, contentWidth, NumberOf("scroll", cls, "spacing"), state);
+        block.StartScroll(name, region, contentWidth, NumberOf("scroll", cls, "spacing"), state);
         painter.PushClip(region);
         return block;
     }
