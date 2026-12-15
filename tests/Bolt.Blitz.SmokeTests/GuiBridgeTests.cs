@@ -189,12 +189,12 @@ public sealed class GuiBridgeTests
         Assert.Equal("A:0 typed: pressed:0 down:1\n", output);
     }
 
-    /// <summary>Input that arrives after the last Flip of a frame without GuiBegin reaches the next GuiBegin.</summary>
+    /// <summary>Input that arrives after a Flip reaches the next GuiBegin of a GUI shown every frame. (Ruling R3: a GUI
+    /// that has just appeared takes no edges, so the frame before has a GuiBegin.)</summary>
     [Fact] public void Input_after_the_last_Flip_reaches_the_next_GuiBegin()
     {
         var output = GraphicsRun.Run(Header + """
             GuiBegin : GuiEnd : Flip
-            Flip
             ProbeWindowPress
             Delay 5
             x = MouseX()
@@ -209,12 +209,51 @@ public sealed class GuiBridgeTests
     [Fact] public void Typed_text_for_the_GUI_is_capped()
     {
         var output = GraphicsRun.Run(Header + """
+            GuiBegin : GuiEnd
             ProbeWindowType 300
             GuiBegin
             Print ProbeGuiTypedLength()
             GuiEnd
             """, null, typeof(GuiProbe)).Output;
         Assert.Equal("256\n", output);
+    }
+
+    /// <summary>Ruling R3: the Escape that pauses a game (KeyHit(1)) and opens its GUI menu in the same frame is not the
+    /// menu's Back, nor on the next frame; a later Escape, with the GUI shown the frame before, is.</summary>
+    [Fact] public void The_Escape_that_opens_a_GUI_is_not_its_Back()
+    {
+        var output = GraphicsRun.Run(Header + """
+            ProbeWindowEscape
+            Delay 5
+            Print KeyHit(1)
+            GuiBegin : Print ProbeGuiBack() : GuiEnd : Flip
+            GuiBegin : Print ProbeGuiBack() : GuiEnd : Flip
+            ProbeWindowEscape
+            Delay 5
+            GuiBegin : Print ProbeGuiBack() : GuiEnd
+            """, null, typeof(GuiProbe)).Output;
+        Assert.Equal("1\n0\n0\n1\n", output);
+    }
+
+    /// <summary>Ruling R3: a click whose press and release arrive in the frame a GUI first appears presses no button
+    /// under the pointer; the same click on the next GUI frame does.</summary>
+    [Fact] public void A_click_presses_a_button_only_once_the_GUI_was_shown_the_frame_before()
+    {
+        GuiProbe.ButtonCentre = null;
+        var output = GraphicsRun.Run(Header + """
+            ProbeGuiAtButton
+            ProbeWindowClick
+            Delay 5
+            GuiBegin : Print ProbeGuiButton() : GuiEnd : Flip
+            ProbeWindowClick
+            Delay 5
+            GuiBegin : Print ProbeGuiButton() : GuiEnd : Flip
+            """, host =>
+            {
+                host.IgnoreRealMouse = false;
+                host.GuiInputForTests = input => input with { Pointer = GuiProbe.ButtonCentre ?? new Vector2(-100, -100) };
+            }, typeof(GuiProbe)).Output;
+        Assert.Equal("0\n1\n", output);
     }
 
     static void AssertPanelOverBlue(string hex)
@@ -276,6 +315,50 @@ public static class GuiProbe
     /// <summary>The length of the text the GUI's frame got as typed.</summary>
     [BlitzCommand] public static int ProbeGuiTypedLength(BlitzRuntime runtime) =>
         runtime.State<GuiState>().Of(runtime).Input.Typed.Length;
+
+    /// <summary>Escape goes up and down through the window's own keyboard.</summary>
+    [BlitzCommand] public static void ProbeWindowEscape(BlitzRuntime runtime)
+    {
+        var window = Window(runtime);
+        window.Keyboard.Release(Key.Escape);
+        window.Keyboard.Press(Key.Escape);
+    }
+
+    /// <summary>The left button goes down and up through the window's own mouse.</summary>
+    [BlitzCommand] public static void ProbeWindowClick(BlitzRuntime runtime)
+    {
+        var window = Window(runtime);
+        window.Mouse.Press(MouseButton.Left);
+        window.Mouse.Release(MouseButton.Left);
+    }
+
+    /// <summary>1 when the GUI's frame is a Back frame.</summary>
+    [BlitzCommand] public static int ProbeGuiBack(BlitzRuntime runtime) => runtime.State<GuiState>().Of(runtime).Back ? 1 : 0;
+
+    /// <summary>Where the button of <see cref="ProbeGuiButton"/> is, in GUI units (one per pixel at 640x360), once
+    /// found.</summary>
+    internal static Vector2? ButtonCentre;
+
+    /// <summary>Finds where <see cref="ProbeGuiButton"/>'s button is: a GUI frame of its own, with no input.</summary>
+    [BlitzCommand] public static void ProbeGuiAtButton(BlitzRuntime runtime)
+    {
+        var gui = new Gui();
+        var graphics = runtime.Graphics;
+        gui.Begin(graphics.DrawInto(graphics.Back), default(GuiInput));
+        using (gui.Panel("p", 0, 0, 200, 100))
+            gui.Button("Go");
+        var rect = gui.LastRect;
+        gui.End();
+        ButtonCentre = new Vector2(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+    }
+
+    /// <summary>A panel with the button "Go" in the run's GUI: 1 when it was clicked this frame.</summary>
+    [BlitzCommand] public static int ProbeGuiButton(BlitzRuntime runtime)
+    {
+        var gui = runtime.State<GuiState>().InFrameOf(runtime);
+        using (gui.Panel("p", 0, 0, 200, 100))
+            return gui.Button("Go") ? 1 : 0;
+    }
 
     static Window Window(BlitzRuntime runtime) => ((WindowHost)runtime.Host).OpenWindowForTests!;
 }

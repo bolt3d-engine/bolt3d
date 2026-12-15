@@ -8,8 +8,12 @@ namespace Bolt.Blitz;
 /// sees it.</summary>
 internal sealed class GuiState : IDisposable
 {
+    static readonly IReadOnlySet<Key> noKeys = new HashSet<Key>();
+    static readonly IReadOnlySet<GamepadButton> noPadButtons = new HashSet<GamepadButton>();
+
     readonly List<(string Kind, string Id, IDisposable Scope)> blocks = [];
     Gui? gui;
+    bool begunThisFrame, begunLastFrame;   // a GuiBegin since the last Flip, and between the two Flips before it
 
     /// <summary>True between GuiBegin and GuiEnd.</summary>
     public bool InFrame { get; private set; }
@@ -33,12 +37,25 @@ internal sealed class GuiState : IDisposable
 
     /// <summary>GuiBegin: reads the host's input for this frame (program pixels), then starts the GUI's frame on the
     /// back buffer, over what is drawn there (a 3D program's RenderWorld included). Input is read first: it is a pump
-    /// point, which may present.</summary>
+    /// point, which may present. A GUI that has just appeared (no GuiBegin in this frame or the one before it; the first
+    /// of the run too) takes no edges, only what is held: the Escape that opened a pause menu is not its Back, and the
+    /// click that opened it presses nothing under the pointer.</summary>
     public void Begin(BlitzRuntime runtime)
     {
         var current = Of(runtime);
         CheckNoFrame();
         var input = runtime.Host.ReadGuiInput();
+        if (!begunThisFrame && !begunLastFrame)
+            input = input with
+            {
+                PointerPressed = false,
+                PointerReleased = false,
+                Wheel = 0,
+                Typed = "",
+                KeysPressed = noKeys,
+                PadPressed = noPadButtons,
+            };
+        begunThisFrame = true;
         var graphics = runtime.Graphics;
         current.Begin(graphics.DrawInto(graphics.Back), input);
         InFrame = true;
@@ -66,6 +83,13 @@ internal sealed class GuiState : IDisposable
         {
             throw new BlitzRuntimeException(e.Message, e);
         }
+    }
+
+    /// <summary>At Flip (after <see cref="CheckNoFrame"/>): a new frame starts.</summary>
+    public void Flipped()
+    {
+        begunLastFrame = begunThisFrame;
+        begunThisFrame = false;
     }
 
     /// <summary>Stops the program when a GUI frame is open (Flip, a second GuiBegin).</summary>

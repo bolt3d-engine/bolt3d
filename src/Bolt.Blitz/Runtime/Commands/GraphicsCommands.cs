@@ -104,7 +104,11 @@ public static class GraphicsCommands
     {
         var graphics = G(runtime);
         if (runtime.HasState<GuiState>())                   // only a run that used the GUI
-            runtime.State<GuiState>().CheckNoFrame();
+        {
+            var gui = runtime.State<GuiState>();
+            gui.CheckNoFrame();
+            gui.Flipped();
+        }
         var host = Host(runtime);
         host.FlipStarting();
         if (vwait != 0 && !host.FlipFollowsMonitor)
