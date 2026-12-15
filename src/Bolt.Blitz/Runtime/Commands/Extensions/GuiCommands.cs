@@ -82,6 +82,109 @@ public static class GuiCommands
     /// <summary>GuiEndScroll: closes the scroll region GuiScroll opened.</summary>
     [BlitzCommand] public static void GuiEndScroll(BlitzRuntime runtime) => State(runtime).Pop("GuiEndScroll", "GuiScroll");
 
+    // ----- controls -----
+
+    /// <summary>GuiLabel text$ [, class$]: a line of text (classes <c>title</c> and <c>muted</c> are built in).</summary>
+    [BlitzCommand] public static void GuiLabel(BlitzRuntime runtime, string text, string @class = "") =>
+        Frame(runtime).Label(text, Class(@class));
+
+    /// <summary>GuiButton(text$ [, class$]): a button; 1 on the frame it is clicked (or pressed with Enter, Space or the
+    /// gamepad's A while it has the focus), else 0. Classes <c>primary</c> and <c>danger</c> are built in.</summary>
+    [BlitzCommand] public static int GuiButton(BlitzRuntime runtime, string text, string @class = "") =>
+        Frame(runtime).Button(text, Class(@class)) ? 1 : 0;
+
+    /// <summary>GuiCheckBox(text$, value [, class$]): a check box showing value (0 or not); the new value, 1 or 0:
+    /// <c>sound = GuiCheckBox("Sound", sound)</c>.</summary>
+    [BlitzCommand] public static int GuiCheckBox(BlitzRuntime runtime, string text, int value, string @class = "")
+    {
+        bool on = value != 0;
+        Frame(runtime).CheckBox(text, ref on, Class(@class));
+        return on ? 1 : 0;
+    }
+
+    /// <summary>GuiSlider#(text$, value#, min#, max# [, class$]): a slider showing value# between min# and max#; the new
+    /// value: <c>volume# = GuiSlider#("Volume", volume#, 0, 1)</c>.</summary>
+    [BlitzCommand] public static float GuiSlider(BlitzRuntime runtime, string text, float value, float min, float max,
+        string @class = "")
+    {
+        Frame(runtime).Slider(text, ref value, min, max, Class(@class));
+        return value;
+    }
+
+    /// <summary>GuiTextField$(text$, value$ [, class$]): a text field holding value$; the new text:
+    /// <c>name$ = GuiTextField$("Name", name$)</c>.</summary>
+    [BlitzCommand] public static string GuiTextField(BlitzRuntime runtime, string text, string value, string @class = "")
+    {
+        Frame(runtime).TextField(text, ref value, Class(@class));
+        return value;
+    }
+
+    /// <summary>GuiProgress value# [, class$]: a progress bar filled to value# (0 to 1).</summary>
+    [BlitzCommand] public static void GuiProgress(BlitzRuntime runtime, float value, string @class = "") =>
+        Frame(runtime).Progress(value, Class(@class));
+
+    /// <summary>GuiSpinner [class$]: a turning busy sign.</summary>
+    [BlitzCommand] public static void GuiSpinner(BlitzRuntime runtime, string @class = "") =>
+        Frame(runtime).Spinner(Class(@class));
+
+    /// <summary>GuiImage image [, frame] [, class$]: frame (0 unless given) of an image, at its own size in GUI
+    /// units.</summary>
+    [BlitzCommand] public static void GuiImage(BlitzRuntime runtime, int image, int frame = 0, string @class = "")
+    {
+        var gui = Frame(runtime);
+        var img = ImageCommands.Image(runtime, image, frame);
+        var texture = img.Prepare(frame, out int x, out int y);
+        gui.Image(texture, new Rect(x, y, img.Width, img.Height), Class(@class));
+    }
+
+    /// <summary>GuiAnimImage image, fps# [, class$]: an image's frames in turn, fps# frames a second, by the GUI's
+    /// clock.</summary>
+    [BlitzCommand] public static void GuiAnimImage(BlitzRuntime runtime, int image, float fps, string @class = "")
+    {
+        var gui = Frame(runtime);
+        var img = ImageCommands.Image(runtime, image, 0);
+        var texture = img.Prepare(0, out _, out _);   // bakes every frame that is not current
+        var frames = new Rect[img.FrameCount];
+        for (int i = 0; i < frames.Length; i++)
+        {
+            var f = img.Frame(i);
+            frames[i] = new Rect(f.TextureX, f.TextureY, img.Width, img.Height);
+        }
+        gui.AnimImage(texture, frames, fps, Class(@class));
+    }
+
+    // ----- input answers -----
+
+    /// <summary>GuiWantsMouse(): 1 when, at the last GuiEnd, the pointer was over the GUI (a panel, a control or a
+    /// scroll region) or held a press that started on a control: the game should leave the mouse alone.</summary>
+    [BlitzCommand] public static int GuiWantsMouse(BlitzRuntime runtime) => State(runtime).Of(runtime).WantsMouse ? 1 : 0;
+
+    /// <summary>GuiWantsKeys(): 1 when, at the last GuiEnd, a text field had the keys, or a key or the gamepad moved
+    /// the focus or acted on a control: the game should leave the keys alone.</summary>
+    [BlitzCommand] public static int GuiWantsKeys(BlitzRuntime runtime) => State(runtime).Of(runtime).WantsKeys ? 1 : 0;
+
+    /// <summary>GuiKeys on: whether keys and the gamepad move between controls (1, the default). A HUD over gameplay
+    /// sets 0, leaving the keys to the game; a text field the player clicked still takes typing.</summary>
+    [BlitzCommand] public static void GuiKeys(BlitzRuntime runtime, int on) =>
+        runtime.State<GuiState>().KeysEnabled = on != 0;
+
+    /// <summary>GuiBack(): 1 in a GUI frame where the player asked to go back: Escape (when no text field has the
+    /// keys) or the gamepad's second face button. Always 0 after GuiKeys 0.</summary>
+    [BlitzCommand] public static int GuiBack(BlitzRuntime runtime) => State(runtime).Of(runtime).Back ? 1 : 0;
+
+    // ----- looks -----
+
+    /// <summary>GuiTheme name$: the GUI's theme: <c>"dark"</c> (the default) or <c>"light"</c>, or a theme file of
+    /// <c>key = value</c> lines, found as LoadImage finds a file. Setting the same theme every frame is cheap: a file is
+    /// read again only when it changes.</summary>
+    [BlitzCommand] public static void GuiTheme(BlitzRuntime runtime, string name) =>
+        runtime.State<GuiState>().SetTheme(runtime, name);
+
+    /// <summary>GuiStyle key$, value$: sets one key of the current theme (<c>GuiStyle "button.color", "#3a7bd5"</c>),
+    /// until GuiTheme sets a theme again.</summary>
+    [BlitzCommand] public static void GuiStyle(BlitzRuntime runtime, string key, string value) =>
+        runtime.State<GuiState>().Style(key, value);
+
     /// <summary>An anchor as Blitz programs write it, in any case: <c>"top-left"</c>, <c>"top"</c>, <c>"top-right"</c>,
     /// <c>"left"</c>, <c>"center"</c>, <c>"right"</c>, <c>"bottom-left"</c>, <c>"bottom"</c> or
     /// <c>"bottom-right"</c>.</summary>
@@ -107,6 +210,9 @@ public static class GuiCommands
         state.Of(runtime);
         return state;
     }
+
+    /// <summary>The run's GUI for a control: a window, and a GUI frame open.</summary>
+    static Gui Frame(BlitzRuntime runtime) => State(runtime).InFrameOf(runtime);
 
     /// <summary>A class as the engine takes it: none for an empty one.</summary>
     static string? Class(string cls) => cls.Length == 0 ? null : cls;

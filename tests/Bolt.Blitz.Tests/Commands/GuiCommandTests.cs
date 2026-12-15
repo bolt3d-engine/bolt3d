@@ -40,6 +40,110 @@ public sealed class GuiCommandTests
         Assert.Equal(new System.Numerics.Vector2(3, 4), ((IBlitzHost)host).ReadGuiInput().Pointer);
     }
 
+    [Fact] public void GuiTheme_reports_a_bad_line_with_file_and_line()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllText(folder.Path("t.txt"), "button.color = #ff0000\nbutton.colour = #00ff00\n");
+        using var rt = folder.Runtime();
+        var error = Assert.Throws<BlitzRuntimeException>(() => GuiCommands.GuiTheme(rt, "t.txt"));
+        Assert.StartsWith("t.txt(2): Theme key \"button.colour\"", error.BlitzMessage);
+    }
+
+    [Fact] public void GuiTheme_of_a_missing_file_says_so()
+    {
+        using var folder = new TempFolder();
+        using var rt = folder.Runtime();
+        Assert.Equal("Theme file \"none.txt\" not found",
+            Assert.Throws<BlitzRuntimeException>(() => GuiCommands.GuiTheme(rt, "none.txt")).BlitzMessage);
+    }
+
+    /// <summary>Review Focus 3: a theme file set every frame is read once, and again only after it changes.</summary>
+    [Fact] public void GuiTheme_every_frame_reads_the_file_once()
+    {
+        using var folder = new TempFolder();
+        var file = folder.Path("t.txt");
+        File.WriteAllText(file, "button.color = #ff0000\n");
+        using var rt = folder.Runtime();
+        var state = rt.State<GuiState>();
+        for (int i = 0; i < 10; i++)
+            GuiCommands.GuiTheme(rt, "t.txt");
+        Assert.Equal(1, state.ThemeFileReads);
+        Assert.Equal("#ff0000", state.Theme["button.color"]);
+        var theme = state.Theme;
+        GuiCommands.GuiTheme(rt, "t.txt");
+        Assert.Same(theme, state.Theme);   // the same theme object: the GUI's lookups stay cached
+
+        File.WriteAllText(file, "button.color = #00ff00\n");
+        File.SetLastWriteTimeUtc(file, File.GetLastWriteTimeUtc(file).AddMinutes(1));
+        for (int i = 0; i < 10; i++)
+            GuiCommands.GuiTheme(rt, "t.txt");
+        Assert.Equal(2, state.ThemeFileReads);
+        Assert.Equal("#00ff00", state.Theme["button.color"]);
+    }
+
+    [Fact] public void GuiTheme_names_the_built_ins_in_any_case()
+    {
+        using var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions());
+        var state = rt.State<GuiState>();
+        Assert.Equal(Theme.Dark["panel.color"], state.Theme["panel.color"]);
+        GuiCommands.GuiTheme(rt, "Light");
+        Assert.Equal(Theme.Light["panel.color"], state.Theme["panel.color"]);
+        GuiCommands.GuiTheme(rt, "DARK");
+        Assert.Equal(Theme.Dark["panel.color"], state.Theme["panel.color"]);
+    }
+
+    [Fact] public void GuiStyle_changes_one_key_of_the_current_theme_only()
+    {
+        var builtin = Theme.Dark["button.color"];
+        Assert.NotEqual("#ff0000", builtin);
+        using (var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions()))
+        {
+            GuiCommands.GuiTheme(rt, "dark");
+            GuiCommands.GuiStyle(rt, "button.color", "#ff0000");
+            var state = rt.State<GuiState>();
+            Assert.Equal("#ff0000", state.Theme["button.color"]);
+            Assert.Equal(Theme.Dark["panel.color"], state.Theme["panel.color"]);
+            GuiCommands.GuiTheme(rt, "dark");   // a theme set again is the theme as it is, without the styles
+            Assert.Equal(builtin, state.Theme["button.color"]);
+            GuiCommands.GuiStyle(rt, "button.color", "#ff0000");
+        }
+        Assert.Equal(builtin, Theme.Dark["button.color"]);
+        using (var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions()))
+        {
+            GuiCommands.GuiTheme(rt, "dark");
+            Assert.Equal(builtin, rt.State<GuiState>().Theme["button.color"]);
+        }
+    }
+
+    [Fact] public void GuiStyle_of_a_bad_key_or_value_gives_the_engine_s_message()
+    {
+        using var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions());
+        Assert.StartsWith("Theme key \"button.colour\"",
+            Assert.Throws<BlitzRuntimeException>(() => GuiCommands.GuiStyle(rt, "button.colour", "#ff0000")).BlitzMessage);
+        Assert.StartsWith("Theme key \"button.color\"",
+            Assert.Throws<BlitzRuntimeException>(() => GuiCommands.GuiStyle(rt, "button.color", "red-ish")).BlitzMessage);
+    }
+
+    [Fact] public void Theme_commands_and_GuiKeys_need_no_window() =>
+        Assert.Equal("", BlitzRun.Output("GuiTheme \"light\" : GuiStyle \"button.radius\", \"8\" : GuiKeys 0"));
+
+    [Theory]
+    [InlineData("GuiLabel \"a\"")]
+    [InlineData("x = GuiButton(\"a\")")]
+    [InlineData("x = GuiWantsMouse()")]
+    [InlineData("GuiImage 1")]
+    public void Controls_without_a_window_say_so(string program) =>
+        Assert.Equal("This command needs a window", Fails(program).BlitzMessage);
+
+    sealed class TempFolder : IDisposable
+    {
+        readonly string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "bolt-gui-" + Guid.NewGuid().ToString("N"));
+        public TempFolder() => Directory.CreateDirectory(root);
+        public string Path(string name) => System.IO.Path.Combine(root, name);
+        public BlitzRuntime Runtime() => new(new TestHost(), new BlitzRunOptions { WorkingDirectory = root });
+        public void Dispose() => Directory.Delete(root, true);
+    }
+
     static BlitzRuntimeException Fails(string source) =>
         Assert.Throws<BlitzRuntimeException>(() => BlitzRun.Load(source, new TestHost()).Run());
 }

@@ -2,17 +2,26 @@ using Bolt.Ui;
 
 namespace Bolt.Blitz;
 
-/// <summary>The run's GUI (<see cref="GuiCommands"/>): one <see cref="Gui"/>, made on the first Gui command, whether a
-/// GUI frame is open (GuiBegin without GuiEnd yet), and the blocks open in it, innermost last. The stack is checked
-/// here, so a wrong or missing end command stops the program with a Blitz error naming the block, before the engine
-/// sees it.</summary>
+/// <summary>The run's GUI (<see cref="GuiCommands"/>): one <see cref="Gui"/>, made on the first Gui command that needs a
+/// window, whether a GUI frame is open (GuiBegin without GuiEnd yet), and the blocks open in it, innermost last. The
+/// stack is checked here, so a wrong or missing end command stops the program with a Blitz error naming the block,
+/// before the engine sees it. Also the GUI's theme and its keys setting, which need no window (the GUI takes them when
+/// it is made), the theme files read (cached by full path and last write time) and the theme's sounds (loaded once per
+/// path through the run's <see cref="BlitzAudio"/>).</summary>
 internal sealed class GuiState : IDisposable
 {
     static readonly IReadOnlySet<Key> noKeys = new HashSet<Key>();
     static readonly IReadOnlySet<GamepadButton> noPadButtons = new HashSet<GamepadButton>();
 
     readonly List<(string Kind, string Id, IDisposable Scope)> blocks = [];
+    readonly Dictionary<string, (DateTime Time, Theme Theme)> themeFiles = new(StringComparer.Ordinal);
+    readonly Dictionary<string, int> sounds = new(StringComparer.Ordinal);   // full path -> the run's sound handle
     Gui? gui;
+    BlitzRuntime? runtime;
+    Theme? theme;
+    string? themeSource;   // what GuiTheme last set: "dark", "light", or a file's full path and write time
+    bool styled;           // GuiStyle changed the theme since
+    bool keysEnabled = true;
     bool begunThisFrame, begunLastFrame;   // a GuiBegin since the last Flip, and between the two Flips before it
 
     /// <summary>True between GuiBegin and GuiEnd.</summary>
@@ -23,7 +32,125 @@ internal sealed class GuiState : IDisposable
     public Gui Of(BlitzRuntime runtime)
     {
         _ = runtime.Graphics;
-        return gui ??= new Gui();
+        if (gui != null)
+            return gui;
+        this.runtime = runtime;
+        gui = new Gui { Theme = Theme, KeysEnabled = keysEnabled };
+        gui.SoundRequested += PlaySound;
+        return gui;
+    }
+
+    /// <summary>The GUI's theme: the dark built-in until GuiTheme sets one. Always the run's own copy, which GuiStyle may
+    /// change.</summary>
+    public Theme Theme => theme ??= Theme.Dark;
+
+    /// <summary>How many theme files were read (parsed) in the run.</summary>
+    internal int ThemeFileReads { get; private set; }
+
+    /// <summary>How many theme sounds were played in the run.</summary>
+    internal int ThemeSoundsPlayed { get; private set; }
+
+    /// <summary>GuiTheme: <c>dark</c> or <c>light</c> (any case) is a built-in theme, any other name a theme file (found
+    /// as LoadImage finds one). A file is read once per full path and last write time, and a theme set again unchanged
+    /// (no GuiStyle since) is kept as it is, so a program may set its theme every frame. Otherwise the GUI gets a fresh
+    /// copy: a theme set again loses the GuiStyle changes made to it.</summary>
+    public void SetTheme(BlitzRuntime runtime, string name)
+    {
+        string source;
+        Func<Theme> make;
+        switch (name.ToLowerInvariant())
+        {
+            case "dark":
+                (source, make) = ("dark", () => Theme.Dark);
+                break;
+            case "light":
+                (source, make) = ("light", () => Theme.Light);
+                break;
+            default:
+                var path = BlitzPath.ResolveForReading(runtime, name);
+                if (path.Length == 0 || !File.Exists(path))
+                    throw new BlitzRuntimeException($"Theme file \"{name}\" not found");
+                var time = File.GetLastWriteTimeUtc(path);
+                source = path + "|" + time.Ticks;
+                make = () => LoadThemeFile(name, path, time).Clone();
+                break;
+        }
+        if (source == themeSource && !styled && theme != null)
+            return;
+        theme = make();
+        themeSource = source;
+        styled = false;
+        if (gui != null)
+            gui.Theme = theme;
+    }
+
+    /// <summary>A theme file as read, from the cache while its write time is the same.</summary>
+    Theme LoadThemeFile(string name, string path, DateTime time)
+    {
+        if (themeFiles.TryGetValue(path, out var cached) && cached.Time == time)
+            return cached.Theme;
+        Theme loaded;
+        try
+        {
+            loaded = Theme.Load(path);
+        }
+        catch (FormatException e)   // "<path>(<line>): <reason>", named as the program names the file
+        {
+            var message = e.Message.StartsWith(path + "(", StringComparison.Ordinal) ? name + e.Message[path.Length..] : e.Message;
+            throw new BlitzRuntimeException(message, e);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new BlitzRuntimeException($"Theme file \"{name}\" could not be read", e);
+        }
+        ThemeFileReads++;
+        themeFiles[path] = (time, loaded);
+        return loaded;
+    }
+
+    /// <summary>GuiStyle: one key of the current theme (the run's own copy), checked by the engine.</summary>
+    public void Style(string key, string value)
+    {
+        try
+        {
+            Theme[key] = value;
+        }
+        catch (ArgumentException e)
+        {
+            throw new BlitzRuntimeException(e.Message, e);
+        }
+        styled = true;
+    }
+
+    /// <summary>GuiKeys: whether keys and the gamepad move between the GUI's controls.</summary>
+    public bool KeysEnabled
+    {
+        get => keysEnabled;
+        set
+        {
+            keysEnabled = value;
+            if (gui != null)
+                gui.KeysEnabled = value;
+        }
+    }
+
+    /// <summary>A theme sound asked for by a click: loaded once per path through the run's sounds, played at the
+    /// default volume. One that cannot be loaded stops the program.</summary>
+    void PlaySound(string path)
+    {
+        var audio = BlitzAudio.Of(runtime!);
+        if (!sounds.TryGetValue(path, out int handle))
+        {
+            handle = audio.Load(path, is3D: false);
+            if (handle == 0)
+                throw new BlitzRuntimeException($"Theme sound \"{path}\" could not be loaded");
+            sounds[path] = handle;
+        }
+        if (audio.Sound(handle) is { } sound)
+        {
+            audio.Play(sound);
+            ThemeSoundsPlayed++;
+        }
     }
 
     /// <summary>The run's GUI for a control or a block: only inside a GUI frame.</summary>
@@ -125,5 +252,12 @@ internal sealed class GuiState : IDisposable
         blocks.Clear();
         InFrame = false;
         gui = null;
+        runtime = null;
+        theme = null;
+        themeSource = null;
+        styled = false;
+        keysEnabled = true;
+        themeFiles.Clear();
+        sounds.Clear();   // the sounds themselves are the run's, freed with its other sounds
     }
 }

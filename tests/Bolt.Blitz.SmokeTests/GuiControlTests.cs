@@ -1,0 +1,301 @@
+using System.Numerics;
+using Bolt.Ui;
+
+namespace Bolt.Blitz.SmokeTests;
+
+/// <summary>The Gui controls in a window, with scripted GUI input (<see cref="WindowHost.GuiInputForTests"/>) or the
+/// window's own keyboard: values in, new values out; the input answers; images; theme sounds. Ruling R3: a GUI takes
+/// input edges only once it was shown the frame before, so every click here comes on a GUI's second frame or later.</summary>
+[Collection(WindowCollection.Name)]
+[Trait("Category", "Gpu")]
+public sealed class GuiControlTests
+{
+    const string Header = "Graphics 640,360,0,2\n";
+
+    /// <summary>Frames 1 to 3 of a panel holding <paramref name="control"/> (a line that prints its value), the control's
+    /// rectangle remembered after it.</summary>
+    static string Frames(string before, string control) => Header + before + $$"""
+
+        For frame = 1 To 3
+            Cls
+            GuiBegin
+            GuiPanel "p", 0, 0, 400, 300
+            {{control}}
+            ProbeGuiRemember
+            GuiEndPanel
+            GuiEnd
+            Flip
+        Next
+        """;
+
+    /// <summary>The GUI's input at each GuiBegin (from 1), the pointer at the remembered control's centre once known
+    /// (else off the window).</summary>
+    static Action<WindowHost> Script(Func<int, GuiInput, GuiInput> perFrame)
+    {
+        GuiControlProbe.Rect = null;
+        int frame = 0;
+        return host => host.GuiInputForTests = input =>
+        {
+            frame++;
+            var at = GuiControlProbe.Rect is { } r ? new Vector2(r.X + r.Width / 2, r.Y + r.Height / 2) : new Vector2(-100, -100);
+            return perFrame(frame, input with { Pointer = at });
+        };
+    }
+
+    /// <summary>A click (press and release) on frame <paramref name="on"/>.</summary>
+    static Action<WindowHost> ClickOn(int on) =>
+        Script((frame, input) => frame == on ? input with { PointerPressed = true, PointerReleased = true } : input);
+
+    static string Run(string source, Action<WindowHost>? setup) =>
+        GraphicsRun.Run(source, setup, typeof(GuiControlProbe)).Output;
+
+    [Fact] public void GuiButton_gives_1_on_the_frame_it_is_clicked() =>
+        Assert.Equal("0\n1\n0\n", Run(Frames("", "Print GuiButton(\"Go\")"), ClickOn(2)));
+
+    [Fact] public void GuiCheckBox_gives_the_new_value() =>
+        Assert.Equal("0\n1\n1\n", Run(Frames("", "v = GuiCheckBox(\"Sound\", v) : Print v"), ClickOn(2)));
+
+    [Fact] public void GuiSlider_gives_the_new_value()
+    {
+        var output = Run(Frames("", "v# = GuiSlider#(\"##volume\", v#, 0, 1) : Print v#"), Script((frame, input) => frame == 2
+            ? input with { PointerPressed = true, PointerDown = true }
+            : frame == 3 ? input with { PointerReleased = true, Pointer = new Vector2(-100, -100) } : input))
+            .Split('\n');
+        Assert.Equal("0.0", output[0]);
+        Assert.InRange(float.Parse(output[1], System.Globalization.CultureInfo.InvariantCulture), 0.49f, 0.51f);
+        Assert.Equal(output[1], output[2]);
+    }
+
+    [Fact] public void GuiTextField_gives_the_new_text() =>
+        Assert.Equal("[]\n[]\n[ab]\n", Run(Frames("", "t$ = GuiTextField$(\"##name\", t$) : Print \"[\" + t$ + \"]\""),
+            Script((frame, input) => frame switch
+            {
+                2 => input with { PointerPressed = true, PointerReleased = true },
+                3 => input with { Typed = "ab", Pointer = new Vector2(-100, -100) },
+                _ => input,
+            })));
+
+    /// <summary>Frame 1: the pointer off the GUI; 2: a click on the text field; 3: the pointer off, the field still
+    /// has the keys.</summary>
+    [Fact] public void GuiWantsMouse_and_GuiWantsKeys_describe_the_last_GuiEnd()
+    {
+        var source = Header + """
+            For frame = 1 To 3
+                Cls
+                GuiBegin
+                GuiPanel "p", 0, 0, 400, 300
+                t$ = GuiTextField$("##name", t$)
+                ProbeGuiRemember
+                GuiEndPanel
+                GuiEnd
+                Print GuiWantsMouse() + " " + GuiWantsKeys()
+                Flip
+            Next
+            """;
+        Assert.Equal("0 0\n1 1\n0 1\n", Run(source, Script((frame, input) => frame switch
+        {
+            1 or 3 => input with { Pointer = new Vector2(-100, -100) },
+            _ => input with { PointerPressed = true, PointerReleased = true },
+        })));
+    }
+
+    /// <summary>Tab and Down pressed on the window's keyboard: with GuiKeys 0 they move no focus, so the GUI does not
+    /// want the keys; KeyHit sees them either way.</summary>
+    [Theory]
+    [InlineData(0, "0 1 1\n")]
+    [InlineData(1, "1 1 1\n")]
+    public void GuiKeys_0_leaves_the_arrows_to_the_game(int keys, string expected)
+    {
+        var source = Header + $$"""
+            GuiKeys {{keys}}
+            For frame = 1 To 2
+                Cls
+                GuiBegin
+                GuiPanel "p", 0, 0, 400, 300
+                a = GuiButton("A")
+                b = GuiButton("B")
+                GuiEndPanel
+                GuiEnd
+                If frame = 1
+                    Flip
+                    ProbeWindowKey "Tab"
+                    ProbeWindowKey "Down"
+                    Delay 5
+                EndIf
+            Next
+            Print GuiWantsKeys() + " " + KeyHit(15) + " " + KeyHit(208)
+            """;
+        Assert.Equal(expected, Run(source, null));
+    }
+
+    [Fact] public void GuiBack_is_1_on_the_gamepad_back_button()
+    {
+        var source = Header + """
+            For frame = 1 To 3
+                Cls
+                GuiBegin
+                GuiEnd
+                Print GuiBack()
+                Flip
+            Next
+            """;
+        Assert.Equal("0\n1\n0\n", Run(source, Script((frame, input) =>
+            frame == 2 ? input with { PadPressed = new HashSet<GamepadButton> { GamepadButton.B } } : input)));
+    }
+
+    /// <summary>Space pressed on the window's keyboard with a GUI on screen (no text field focused) is the game's, as
+    /// without the GUI.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_game_still_sees_its_keys(bool gui)
+    {
+        var frame = gui ? "GuiBegin : GuiPanel \"p\", 0, 0, 400, 300 : a = GuiButton(\"A\") : GuiEndPanel : GuiEnd" : "";
+        var source = Header + $"""
+            Cls : {frame} : Flip
+            ProbeWindowKey "Space"
+            Delay 5
+            Cls : {frame} : Flip
+            Print KeyHit(57)
+            """;
+        Assert.Equal("1\n", Run(source, null));
+    }
+
+    [Fact] public void GuiImage_and_GuiAnimImage_draw_their_frames()
+    {
+        var source = Header + """
+            img = CreateImage(16, 16, 2)
+            SetBuffer ImageBuffer(img, 0) : ClsColor 255, 0, 0 : Cls
+            SetBuffer ImageBuffer(img, 1) : ClsColor 0, 255, 0 : Cls
+            SetBuffer BackBuffer() : ClsColor 0, 0, 255 : Cls
+            GuiBegin
+            GuiPanel "p", 0, 0, 400, 300
+            GuiImage img : ProbeGuiRemember : x0 = ProbeGuiLeft() + 8 : y0 = ProbeGuiY()
+            GuiImage img, 1 : ProbeGuiRemember : x1 = ProbeGuiLeft() + 8 : y1 = ProbeGuiY()
+            GuiAnimImage img, 1 : ProbeGuiRemember : x2 = ProbeGuiLeft() + 8 : y2 = ProbeGuiY()
+            GuiEndPanel
+            GuiEnd
+            Print Hex(ReadPixel(x0, y0) And $FFFFFF)
+            Print Hex(ReadPixel(x1, y1) And $FFFFFF)
+            Print Hex(ReadPixel(x2, y2) And $FFFFFF)
+            """;
+        Assert.Equal("00FF0000\n0000FF00\n0000FF00\n", Run(source, host => host.GuiInputForTests = input => input with { Time = 1.5 }));
+    }
+
+    /// <summary>Review Focus 5.</summary>
+    [Fact] public void A_freed_image_stops_the_program()
+    {
+        Assert.Equal("Image does not exist",
+            GraphicsRun.Fails(Header + "img = CreateImage(8, 8) : FreeImage img : GuiBegin : GuiImage img").BlitzMessage);
+        Assert.Equal("Image does not exist",
+            GraphicsRun.Fails(Header + "img = CreateImage(8, 8) : FreeImage img : GuiBegin : GuiAnimImage img, 4").BlitzMessage);
+        Assert.Equal("Image frame out of range",
+            GraphicsRun.Fails(Header + "img = CreateImage(8, 8, 2) : GuiBegin : GuiImage img, 2").BlitzMessage);
+        Assert.Equal("Gui commands need GuiBegin first",
+            GraphicsRun.Fails(Header + "GuiLabel \"a\"").BlitzMessage);
+    }
+
+    [Fact] public void Labels_progress_bars_and_spinners_draw()
+    {
+        var output = Run(Frames("", "GuiLabel \"Hello\", \"title\" : GuiProgress 0.5 : GuiSpinner : Print \"ok\""), null);
+        Assert.Equal("ok\nok\nok\n", output);
+    }
+
+    [Fact] public void A_theme_sound_plays_on_click()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "bolt-gui-sound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "t.txt"), "button.sound = click.wav\n");
+            File.WriteAllBytes(Path.Combine(folder, "click.wav"), SilentWav());
+            var source = Frames("GuiTheme \"t.txt\"", "GuiTheme \"t.txt\" : Print GuiButton(\"Go\") + \" \" + ProbeGuiThemeSounds()");
+            var output = GraphicsRun.RunWith(source, o =>
+            {
+                o.WorkingDirectory = folder;
+                o.Mute = true;
+                o.Commands.Add(typeof(GuiControlProbe));
+            }, ClickOn(2)).Output;
+            Assert.Equal("0 0\n1 1\n0 1\n", output);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact] public void A_theme_sound_that_cannot_be_loaded_stops_the_program()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "bolt-gui-sound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "t.txt"), "button.sound = missing.wav\n");
+            var error = Assert.Throws<BlitzRuntimeException>(() => GraphicsRun.RunWith(
+                Frames("GuiTheme \"t.txt\"", "x = GuiButton(\"Go\")"), o =>
+                {
+                    o.WorkingDirectory = folder;
+                    o.Mute = true;
+                    o.Commands.Add(typeof(GuiControlProbe));
+                }, ClickOn(2)));
+            Assert.Equal($"Theme sound \"{Path.Combine(folder, "missing.wav")}\" could not be loaded", error.BlitzMessage);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>A tenth of a second of silence: 16-bit mono PCM at 8000 Hz.</summary>
+    static byte[] SilentWav()
+    {
+        const int samples = 800, rate = 8000;
+        using var stream = new MemoryStream();
+        using var w = new BinaryWriter(stream);
+        w.Write("RIFF"u8);
+        w.Write(36 + samples * 2);
+        w.Write("WAVEfmt "u8);
+        w.Write(16);
+        w.Write((short)1);
+        w.Write((short)1);
+        w.Write(rate);
+        w.Write(rate * 2);
+        w.Write((short)2);
+        w.Write((short)16);
+        w.Write("data"u8);
+        w.Write(samples * 2);
+        w.Write(new byte[samples * 2]);
+        w.Flush();
+        return stream.ToArray();
+    }
+}
+
+/// <summary>Looks at the run's GUI for <see cref="GuiControlTests"/>.</summary>
+public static class GuiControlProbe
+{
+    /// <summary>The rectangle of the control <see cref="ProbeGuiRemember"/> last remembered (GUI units, one per pixel at
+    /// 640x360).</summary>
+    internal static Rect? Rect;
+
+    /// <summary>Remembers the run's GUI's last control rectangle.</summary>
+    [BlitzCommand] public static void ProbeGuiRemember(BlitzRuntime runtime) =>
+        Rect = runtime.State<GuiState>().InFrameOf(runtime).LastRect;
+
+    /// <summary>The remembered rectangle's left (an image is drawn from the left of its place).</summary>
+    [BlitzCommand] public static int ProbeGuiLeft(BlitzRuntime runtime) => (int)Rect!.Value.X;
+
+    /// <summary>The remembered rectangle's centre, y.</summary>
+    [BlitzCommand] public static int ProbeGuiY(BlitzRuntime runtime) => (int)(Rect!.Value.Y + Rect.Value.Height / 2);
+
+    /// <summary>How many theme sounds the run's GUI played.</summary>
+    [BlitzCommand] public static int ProbeGuiThemeSounds(BlitzRuntime runtime) => runtime.State<GuiState>().ThemeSoundsPlayed;
+
+    /// <summary>A key goes down and up on the window's own keyboard (a <see cref="Key"/> name).</summary>
+    [BlitzCommand] public static void ProbeWindowKey(BlitzRuntime runtime, string key)
+    {
+        var window = ((WindowHost)runtime.Host).OpenWindowForTests!;
+        var k = Enum.Parse<Key>(key);
+        window.Keyboard.Press(k);
+        window.Keyboard.Release(k);
+    }
+}
