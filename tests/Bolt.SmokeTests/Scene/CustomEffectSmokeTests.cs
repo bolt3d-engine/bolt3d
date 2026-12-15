@@ -222,7 +222,7 @@ public sealed class CustomEffectSmokeTests(GpuFixture fixture, ITestOutputHelper
             output.WriteLine(error);
             Assert.Contains("does not compile", error, StringComparison.Ordinal);
             Assert.Contains(path, error, StringComparison.Ordinal);
-            Assert.Matches(new Regex(@"\b0?[(:]5[):]"), error);   // NVIDIA "0(5)", Mesa/AMD/Intel "0:5:"
+            Assert.Matches(new Regex(@"\b0?[(:]5[():]"), error);   // NVIDIA "0(5)", Mesa/AMD/Intel "0:5:", Mesa on Linux "0:5(19):"
         }
         finally
         {

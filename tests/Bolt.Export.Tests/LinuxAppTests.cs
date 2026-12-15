@@ -34,7 +34,8 @@ public sealed class LinuxAppTests(CargoHillApps apps, ITestOutputHelper output) 
 
         var code = File.ReadAllBytes(program);
         Assert.Equal("\u007fELF"u8.ToArray(), code[..4]);
-        foreach (var path in new[] { Repo.Root, Path.GetTempPath().TrimEnd('/'), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })
+        // Not plain /tmp: the .NET runtime carries "/tmp/coredump.%p" itself; the export's own work folder is what must not leak.
+        foreach (var path in new[] { Repo.Root, Path.Combine(Path.GetTempPath(), "bolt-export-"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })
             Assert.True(code.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(path)) < 0, $"{path} is in the program");
 
         Assert.True(File.Exists(Path.Combine(app, "cargo-hill.png")));
