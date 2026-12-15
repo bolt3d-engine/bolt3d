@@ -30,6 +30,13 @@ internal sealed class HostInputFeed
     float guiWheel;
     bool guiPointerPressed, guiPointerReleased;
     bool guiTakenSinceFlip;
+    // While the tweaks overlay is open, presses go to its own step instead of the program and the program's GUI.
+    readonly HashSet<Key> overlayKeysPressed = [];
+    readonly HashSet<GamepadButton> overlayPadPressed = [];
+    float overlayWheel;
+    bool overlayOpen, overlayPointerPressed, overlayPointerReleased;
+    // Whether each Alt key is down, whoever its presses went to: Alt+Enter works while the overlay has the keys.
+    bool leftAltDown, rightAltDown;
     // The injected keys that are down (InjectKey), for the GUI's held keys: the window's keyboard does not know them.
     readonly HashSet<Key> injectedDown = [];
 
@@ -49,6 +56,34 @@ internal sealed class HostInputFeed
         set => promptInput = value;
     }
 
+    /// <summary>Asked for each key press, real or injected, before it goes anywhere: true when the tweaks overlay took
+    /// it (F1, or Escape while it is open), and so it reaches neither the program nor a GUI.</summary>
+    public Func<int, bool>? OverlayKey { get; set; }
+
+    /// <summary>While true (the tweaks overlay is open), key, button and wheel presses and typed characters go to the
+    /// overlay's step (<see cref="TakeOverlayStep"/>), not to the program or its GUI; releases still reach the program.
+    /// Opening or closing starts the overlay's step afresh.</summary>
+    public bool OverlayOpen
+    {
+        get => overlayOpen;
+        set
+        {
+            overlayOpen = value;
+            overlayKeysPressed.Clear();
+            overlayPadPressed.Clear();
+            overlayWheel = 0;
+            overlayPointerPressed = overlayPointerReleased = false;
+            OverlayPointerDown = false;
+        }
+    }
+
+    /// <summary>The overlay's pointer in window pixels while it is open: where the real pointer or an injected move put
+    /// it. The program's mouse position does not move meanwhile.</summary>
+    public Vector2 OverlayPointer { get; set; }
+
+    /// <summary>Whether the left button went down while the overlay was open and is still down.</summary>
+    public bool OverlayPointerDown { get; private set; }
+
     /// <summary>When set, the real mouse does not reach the program: not its position, its buttons or its wheel. Only
     /// injected mouse input does (for tests, whose results must not depend on a hand on the mouse).</summary>
     public bool RealMouseIgnored { get; set; }
@@ -64,6 +99,8 @@ internal sealed class HostInputFeed
         input = new BlitzInput();
         promptInput = null;
         injectedDown.Clear();
+        leftAltDown = rightAltDown = false;
+        OverlayOpen = false;
         ClearGuiStep();
         guiTakenSinceFlip = false;
     }
@@ -76,8 +113,11 @@ internal sealed class HostInputFeed
     {
         window.Keyboard.KeyPressed += key =>
         {
+            var scancode = BlitzInput.ScancodeOf(key);
+            if (runtime is not null && OverlayKey?.Invoke(scancode) == true) return;
             if (ForGui) guiKeysPressed.Add(key);
-            OnKey(BlitzInput.ScancodeOf(key), true);
+            else if (ForOverlay && !IsAltEnter(scancode)) overlayKeysPressed.Add(key);
+            OnKey(scancode, true);
         };
         window.Keyboard.KeyReleased += key => OnKey(BlitzInput.ScancodeOf(key), false);
         window.Keyboard.CharTyped += OnChar;
@@ -97,6 +137,7 @@ internal sealed class HostInputFeed
         {
             if (RealMouseIgnored) return;
             if (ForGui) guiWheel += notches;
+            else if (ForOverlay) overlayWheel += notches;
             OnWheel(notches);
         };
         lastMouse = null;
@@ -108,10 +149,10 @@ internal sealed class HostInputFeed
     {
         input.EndOfEvents();
         promptInput?.EndOfEvents();
-        if (window is { Gamepads: [{ IsConnected: true } pad, ..] } && ForGui)
+        if (window is { Gamepads: [{ IsConnected: true } pad, ..] } && (ForGui || ForOverlay))
             foreach (var button in padButtons)
                 if (pad.WasPressed(button))
-                    guiPadPressed.Add(button);
+                    (ForGui ? guiPadPressed : overlayPadPressed).Add(button);
         if (window is not { } w || RealMouseIgnored)
             return;
         var position = w.Mouse.Position;
@@ -120,6 +161,11 @@ internal sealed class HostInputFeed
         if (lastMouse == position)
             return;
         lastMouse = position;
+        if (overlayOpen)
+        {
+            OverlayPointer = position;   // the overlay's pointer: the program's mouse stays where it was
+            return;
+        }
         if (w.Width > 0 && w.Height > 0)   // the position is state: kept during the prompt too
         {
             var place = fit(w);
@@ -139,19 +185,21 @@ internal sealed class HostInputFeed
     {
         if (runtime is null || scancode == 0)
             return;
+        if (scancode == LeftAltKey) leftAltDown = down;
+        if (scancode == RightAltKey) rightAltDown = down;
         if (!down)
         {
             input.KeyUp(scancode);
             promptInput?.KeyUp(scancode);
         }
-        else if (scancode is EnterKey or KeypadEnterKey && AltEnter is not null && promptInput is null
-            && (input.IsKeyDown(LeftAltKey) || input.IsKeyDown(RightAltKey)))
-            AltEnter();
-        else
+        else if (IsAltEnter(scancode))
+            AltEnter!();
+        else if (promptInput is not null)
+            promptInput.KeyDown(scancode, ascii);
+        else if (!overlayOpen)
         {
-            (promptInput ?? input).KeyDown(scancode, ascii);
-            if (promptInput is null)
-                LastPressed = scancode;
+            input.KeyDown(scancode, ascii);
+            LastPressed = scancode;
         }
     }
 
@@ -162,6 +210,8 @@ internal sealed class HostInputFeed
     /// character, with Shift as held, as the program's GetKey reads it; not with Ctrl or Alt held.</summary>
     public void OnInjectedKey(int scancode, bool down, int ascii = -1)
     {
+        if (down && runtime is not null && OverlayKey?.Invoke(scancode) == true)
+            return;
         var key = BlitzInput.KeyOf(scancode);
         if (key != Key.Unknown)
         {
@@ -171,6 +221,7 @@ internal sealed class HostInputFeed
             {
                 injectedDown.Add(key);
                 if (ForGui) guiKeysPressed.Add(key);
+                else if (ForOverlay && !IsAltEnter(scancode)) overlayKeysPressed.Add(key);
             }
         }
         int typed = ascii > 0 || !down || !BlitzInput.IsPrintable(scancode) || input.IsKeyDown(29) || input.IsKeyDown(157)
@@ -189,13 +240,36 @@ internal sealed class HostInputFeed
     {
         if (ForGui && guiTyped.Length < GuiTypedMax)
             guiTyped.Append(c);
-        if (runtime is not null)
-            (promptInput ?? input).Typed(c);
+        if (runtime is not null && promptInput is not null)
+            promptInput.Typed(c);
+        else if (runtime is not null && !overlayOpen)
+            input.Typed(c);
     }
 
     /// <summary>Whether a press reaches the GUI's step: while a program runs and the close prompt is not up (releases
     /// always count, as for the program).</summary>
-    bool ForGui => runtime is not null && promptInput is null;
+    bool ForGui => runtime is not null && promptInput is null && !overlayOpen;
+
+    /// <summary>Whether a press of this key is Alt+Enter, which switches the screen (and reaches nothing else).</summary>
+    bool IsAltEnter(int scancode) =>
+        scancode is EnterKey or KeypadEnterKey && AltEnter is not null && promptInput is null && (leftAltDown || rightAltDown);
+
+    /// <summary>Whether a press reaches the tweaks overlay's step: while it is open and the close prompt is not up.</summary>
+    bool ForOverlay => runtime is not null && promptInput is null && overlayOpen;
+
+    /// <summary>Hands over the overlay's step: the presses, wheel and left button edges since the last call (the real
+    /// mouse's only while it is not ignored), and starts a new one.</summary>
+    public (IReadOnlySet<Key> KeysPressed, IReadOnlySet<GamepadButton> PadPressed, float Wheel, bool PointerPressed,
+        bool PointerReleased) TakeOverlayStep()
+    {
+        var step = (new HashSet<Key>(overlayKeysPressed), new HashSet<GamepadButton>(overlayPadPressed), overlayWheel,
+            overlayPointerPressed, overlayPointerReleased);
+        overlayKeysPressed.Clear();
+        overlayPadPressed.Clear();
+        overlayWheel = 0;
+        overlayPointerPressed = overlayPointerReleased = false;
+        return step;
+    }
 
     /// <summary>Hands over the GUI's step: the window's key and gamepad presses, typed characters, wheel and left button
     /// edges since the last call (the real mouse's only while it is not ignored), and starts a new one.</summary>
@@ -233,14 +307,29 @@ internal sealed class HostInputFeed
         if (runtime is null || button == 0)
             return;
         if (!down)
+        {
             input.ButtonUp(button);
+            if (button == 1 && OverlayPointerDown)
+            {
+                OverlayPointerDown = false;
+                overlayPointerReleased = true;
+            }
+        }
+        else if (ForOverlay)
+        {
+            if (button == 1)
+            {
+                OverlayPointerDown = true;
+                overlayPointerPressed = true;
+            }
+        }
         else if (promptInput is null)
             input.ButtonDown(button);
     }
 
     void OnWheel(float notches)
     {
-        if (runtime is not null && promptInput is null)
+        if (runtime is not null && promptInput is null && !overlayOpen)
             input.Wheel((int)MathF.Round(notches * 120));
     }
 
@@ -260,13 +349,18 @@ internal sealed class HostInputFeed
         if (runtime is null || window is null)
             return;
         var place = fit(window);
-        input.MoveTo(x, y, place.DisplayWidth, place.DisplayHeight);
+        if (overlayOpen)
+            OverlayPointer = place.ToWindow(x, y);   // the program's mouse stays where it was
+        else
+            input.MoveTo(x, y, place.DisplayWidth, place.DisplayHeight);
         lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
     }
 
     /// <summary>The wheel turns by whole notches (positive away from the user), for the program and the GUI.</summary>
     public void InjectWheel(int notches)
     {
+        if (ForOverlay)
+            overlayWheel += notches;
         if (!ForGui)
             return;
         input.Wheel(notches * 120);

@@ -1632,9 +1632,20 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   (name, kind, value, default, range, source) and the watched values.
 - **Where the file is.** `tweaks.cfg` is read when the program first uses a tweak or `Watch`, from the program's start
   folder under `bolt run` and in the IDE, and from the game's folder in a game made with `bolt export`, which packs
-  it: the tuned values ship with the game. Nothing writes it during a run yet; the engine class behind it is
-  `Bolt.Blitz.TweakTable` (`BlitzRunOptions.Tweaks`), whose `Set` and `Save` are for the overlay that will change
-  values while the game runs. Recipe: the help's cookbook page "Tuning with tweaks".
+  it: the tuned values ship with the game. The engine class behind it is `Bolt.Blitz.TweakTable`
+  (`BlitzRunOptions.Tweaks`). Recipe: the help's cookbook page "Tuning with tweaks".
+- **The F1 panel.** In debug runs, once the program has used a tweak or `Watch`, F1 belongs to Bolt and never reaches
+  the program: it opens a panel of the tweaks as sliders and check boxes and the watched values (Up/Down choose,
+  Left/Right change by a twentieth of the range, at least 1 for `TweakInt`, R resets to the default, Ctrl+S or
+  Command+S saves `tweaks.cfg` in the start folder; F1 or Esc closes it, and that Esc does not reach the program
+  either). While it is open the program keeps running but gets no key, button or wheel presses and no typed
+  characters (releases still reach it, so no key stays down), its mouse position stays where it was (`MouseXSpeed` and
+  the others read 0, and `MoveMouse` does not move the pointer), `GuiWantsMouse` and `GuiWantsKeys` are 0, and the
+  pointer is shown even after `HidePointer`; on closing, a program that hid it gets it back where it left it. It is drawn over the window after `Flip`, never into the display, so
+  `--shot`, `ReadPixel`, `CopyRect` and `SaveBuffer` do not see it, and it is not redrawn while the program does not
+  flip. It closes by itself at `WaitKey`, `WaitMouse`, `Input`, the close prompt, the end of the program and the
+  debugger (not at `Delay`). `--release` runs and exported games have no panel: F1 is an ordinary key there. The
+  panel is `Bolt.Blitz.TweakOverlay`, drawn with the engine GUI (`Bolt.Ui.Gui`, its own instance, dark theme).
 
 ### Model formats Blitz3D does not read
 

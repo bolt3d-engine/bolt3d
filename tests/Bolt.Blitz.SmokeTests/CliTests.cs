@@ -183,6 +183,27 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Shot_never_shows_the_tweaks_overlay()
+    {
+        var program = Write("overlay.bb", """
+            Graphics 320,240,0,2
+            SetBuffer BackBuffer()
+            ClsColor 0, 0, 200
+            For f = 1 To 12
+              jump# = Tweak("player/jump", 12, 4, 20)
+              Cls
+              Flip
+            Next
+            """);
+        Write("in.txt", "5 key f1 press\n");
+        var r = Bolt("", "run", program, "--input", "in.txt", "--shot", "10", "--shot-dir", "pics", "--fixed-time", "--headless", "--mute");
+        Assert.Equal(0, r.Exit);
+        var pixels = Texture.LoadPixels(Path.Combine(dir, "pics", "frame-000010.png"), out var width, out _);
+        foreach (var x in new[] { 200, 260, 310 })
+            Assert.Equal(new Color(0, 0, 200), pixels[100 * width + x]);
+    }
+
+    [Fact]
     public void Scripted_input_presses_keys_and_clicks_the_mouse_by_frame()
     {
         var program = Write("input.bb", """

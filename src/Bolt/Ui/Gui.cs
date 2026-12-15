@@ -70,7 +70,21 @@ public sealed partial class Gui
     public float Scale { get; private set; } = 1;
 
     /// <summary>The rectangle of the last control or block, in GUI units.</summary>
-    public Rect LastRect { get; private set; }
+    public Rect LastRect
+    {
+        get => lastRect;
+        private set
+        {
+            lastRect = value;
+            LastFocused = false;
+        }
+    }
+
+    Rect lastRect;
+
+    /// <summary>True when the last control has the focus (keys and the gamepad act on it); false after a block or a
+    /// control that cannot take the focus.</summary>
+    public bool LastFocused { get; private set; }
 
     /// <summary>True when, at the last <see cref="End"/>, the pointer was over a panel, a control or a scroll region,
     /// or a press that started on a control was held: the game should not take the mouse.</summary>
