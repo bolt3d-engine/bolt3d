@@ -359,8 +359,8 @@ The help pages on the console, for agents and anyone at a terminal:
 
 A word that matches nothing exits 64 and suggests close command names (`bolt help EntityBdy` → `did you mean: EntityBody, EntityBox, EntityY`).
 The pages are read from the folder the variable `BOLT_HELP` names when it is set, else from `help/` beside the program
-(the installed application), else from `docs/help` in a folder above it (a build in the repository). The export guide is
-in `guides/` of that folder; the `agents`, `cli` and `differences` guides are in `agent/` beside `help/` in the
+(the installed application), else from `docs/help` in a folder above it (a build in the repository). The export guide and
+the GUI guide (`menus-and-settings`) are in `guides/` of that folder; the `agents`, `cli` and `differences` guides are in `agent/` beside `help/` in the
 application, with the agent skill (below).
 
 ### `bolt export <file.bb> [options]`

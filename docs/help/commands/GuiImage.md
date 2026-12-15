@@ -10,7 +10,7 @@ Shows an image, or one frame of an anim image, in the GUI.
 
 - The image is shown at its own size in GUI units, from the left of its place. In a window 720 pixels high or less, that is its size in pixels.
 - It only shows. A click goes through it, as through a label.
-- The image is drawn at `GuiEnd`, as it is at the time of the `GuiImage` call. An image freed or drawn into after the call, before `GuiEnd`, is still shown as it was.
+- The image is drawn at `GuiEnd`. An image freed after the call, before `GuiEnd`, is still shown as it was.
 - A handle that is no image, or an image already freed, stops the program with `Image does not exist`. A frame the image does not have stops it with `Image frame out of range`. Outside `GuiBegin` and `GuiEnd` it stops with `Gui commands need GuiBegin first`.
 - Blitz3D does not have this command, so a program that uses it does not run on real Blitz3D.
 

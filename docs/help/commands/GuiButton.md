@@ -2,7 +2,7 @@ Shows a button and tells whether the player pressed it in this frame.
 
 ## Parameters
 
-- `text$`: the text on the button. It is also the button's name in its panel, so two buttons in one panel need different text. Text after `##` is part of the name but not shown: `"Play##2"` shows "Play".
+- `text$`: the text on the button. It is also the button's name in its panel. Buttons with the same text in one panel are told apart by their order; different text, or text after `##`, keeps each button's state when buttons come and go. Text after `##` is part of the name but not shown: `"Play##2"` shows "Play".
 - `class$`: a class for the theme. The built-in themes have `"primary"` (in the accent colour, for the main choice) and `"danger"` (brick red, for Quit or Delete). Empty for a plain button.
 
 ## Returns

@@ -7,7 +7,7 @@ Tells whether the player asked to go back in this frame, with Escape or the game
 ## Things to know
 
 - Ask it after the panels of a screen, to leave that screen: `If GuiBack() Then mode = TITLE`.
-- It answers for the last `GuiEnd`.
+- It answers for this frame's GUI, from `GuiBegin` on.
 - A GUI that has just appeared takes no key presses in its first frame. So the Escape that opens a pause menu does not also close it at once.
 - With `GuiKeys 0` it is always 0.
 - Blitz3D does not have this command, so a program that uses it does not run on real Blitz3D.
