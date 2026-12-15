@@ -111,7 +111,7 @@ while (window.IsOpen)
   (`GuiInput.From(window)`, or one made up in a test). Take one `GuiInput` per window per frame: typed text comes once.
 - Sizes and positions are GUI units: pixels of a 720-pixel-high picture. `Scale` is the frame's height over 720 (at
   least 1) times the theme's `scale`, so the GUI grows with the window. `LastRect` is the last control's rectangle in
-  GUI units.
+  GUI units, and `LastFocused` whether that control has the focus (false after a block or a label).
 - Blocks are `using` scopes. `Panel(id, x, y, width, height, anchor)` places a rectangle of the screen; the `Anchor`
   says which point x and y measure from (on the right and bottom, inward). Inside it, controls stack as a column.
   `Row()` puts them side by side, `Column()` stacks them, `Grid(columns)` fills equal columns row by row, and

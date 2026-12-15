@@ -131,6 +131,7 @@ public sealed partial class Gui
             ScrollIntoView(rect);
             scrollToFocus = false;
         }
+        LastFocused = true;
         return true;
     }
 

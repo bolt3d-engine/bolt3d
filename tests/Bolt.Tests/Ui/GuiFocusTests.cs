@@ -66,6 +66,34 @@ public sealed class GuiFocusTests
     }
 
     [Fact]
+    public void LastFocused_tells_whether_the_last_control_has_the_focus()
+    {
+        using var t = Testing();
+        var m = new Menu();
+        var seen = new List<bool>();
+        void Frame(GuiInput input) => t.Run(g =>
+        {
+            seen.Clear();
+            using (g.Panel("m", 100, 100, 400, 400))
+            {
+                g.Button("A");
+                seen.Add(g.LastFocused);
+                g.Label("text");
+                seen.Add(g.LastFocused);
+                g.Slider("S", ref m.Value, 0, 1);
+                seen.Add(g.LastFocused);
+            }
+            seen.Add(g.LastFocused);
+        }, input);
+        Frame(None);
+        Assert.Equal([false, false, false, false], seen);
+        Frame(Keys(Key.Tab));
+        Assert.Equal([true, false, false, false], seen);
+        Frame(Keys(Key.Tab));
+        Assert.Equal([false, false, true, false], seen);
+    }
+
+    [Fact]
     public void Shift_Tab_and_Up_go_back()
     {
         using var t = Testing();
