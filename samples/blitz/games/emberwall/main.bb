@@ -45,6 +45,7 @@ HidePointer
 InitTables()
 InitLevelTexts()
 LoadFonts()
+ApplyLook()
 If autoShots Then CreateDir "shots"
 
 StartIntro()
@@ -173,7 +174,6 @@ Function AutoDrive()
 				Else
 					; the campaign is over
 					DebugLog "AUTOTEST DONE kills=" + totalKills + " mage=" + mageLvl
-					SaveSettings()
 					End
 				EndIf
 			EndIf

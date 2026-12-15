@@ -19,10 +19,10 @@ Global wallLvl = 0, gateLvl = 0, wallHp# = 0, gateHp# = 0
 Global totalKills = 0, campaignWon = 0, hasSave = 0
 
 Function InitTables()
-	spellName$(1) = "Fireball" : spellCost(1) = 10 : spellCd(1) = 0.35 : spellNeedLvl(1) = 1 : spellUnlockSp(1) = 0
-	spellName$(2) = "Boulder" : spellCost(2) = 22 : spellCd(2) = 1.1 : spellNeedLvl(2) = 2 : spellUnlockSp(2) = 1
-	spellName$(3) = "Gale" : spellCost(3) = 30 : spellCd(3) = 4.0 : spellNeedLvl(3) = 3 : spellUnlockSp(3) = 1
-	spellName$(4) = "Meteor" : spellCost(4) = 55 : spellCd(4) = 9.0 : spellNeedLvl(4) = 5 : spellUnlockSp(4) = 2
+	spellName$(1) = "Fireball" : spellCost(1) = Tweak("spell/fireball-mana", 10, 2, 40) : spellCd(1) = 0.35 : spellNeedLvl(1) = 1 : spellUnlockSp(1) = 0
+	spellName$(2) = "Boulder" : spellCost(2) = Tweak("spell/boulder-mana", 22, 5, 60) : spellCd(2) = 1.1 : spellNeedLvl(2) = 2 : spellUnlockSp(2) = 1
+	spellName$(3) = "Gale" : spellCost(3) = Tweak("spell/gale-mana", 30, 5, 80) : spellCd(3) = 4.0 : spellNeedLvl(3) = 3 : spellUnlockSp(3) = 1
+	spellName$(4) = "Meteor" : spellCost(4) = Tweak("spell/meteor-mana", 55, 10, 120) : spellCd(4) = 9.0 : spellNeedLvl(4) = 5 : spellUnlockSp(4) = 2
 	dfName$(1) = "Archer" : dfHire(1) = 60
 	dfName$(2) = "Pikeman" : dfHire(2) = 80
 	dfName$(3) = "Catapult" : dfHire(3) = 160
@@ -47,11 +47,11 @@ Function GateMax#()
 End Function
 
 Function ManaMax#()
-	Return 90 + 30 * manaLvl
+	Return Tweak("mage/mana", 90, 30, 200) + 30 * manaLvl
 End Function
 
 Function ManaRegen#()
-	Return 8 + 3 * manaLvl
+	Return Tweak("mage/mana-regen", 8, 2, 20) + 3 * manaLvl
 End Function
 
 ; Experience needed to reach mage level L+1 from 0.

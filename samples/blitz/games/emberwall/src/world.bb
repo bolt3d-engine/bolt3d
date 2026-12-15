@@ -24,7 +24,7 @@ Function BuildWorld()
 	RotateEntity fillLight, 30, 200, 0
 	LightColor fillLight, 60, 60, 80
 
-	WorldGravity 0, -20, 0
+	WorldGravity 0, -Tweak("world/gravity", 20, 5, 40), 0
 
 	; the ground: grass, with a dirt field in front of the wall and a road to the gate
 	ground = CreateCube()
