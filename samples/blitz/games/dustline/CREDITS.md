@@ -12,7 +12,7 @@
 
 | Files in `media/` | Title, page | Author | Licence | Changes |
 |---|---|---|---|---|
-| `ui-pack-sci-fi/frame_panel.png`, `frame_button.png`, `frame_active.png`, `kenney-future.ttf` (the Kenney Future font) and `LICENSE.txt` | UI Pack: Sci-fi, https://kenney.nl/assets/ui-pack-sci-fi | Kenney (www.kenney.nl) | CC0 | Frames: corners cut out and recoloured. Font: renamed |
+| `ui-pack-sci-fi/frame_panel.png`, `frame_button.png`, `frame_active.png`, `panel.png`, `kenney-future.ttf` (the Kenney Future font) and `LICENSE.txt` | UI Pack: Sci-fi, https://kenney.nl/assets/ui-pack-sci-fi | Kenney (www.kenney.nl) | CC0 | Frames: corners cut out and recoloured; `panel.png` joins the panel frame's corners into one picture for the menus. Font: renamed |
 | `game-icons/icons_panel.png`, `icons_button.png`, `icons_active.png`, the four `badge_*.png` and `LICENSE.txt` | Game Icons, https://kenney.nl/assets/game-icons | Kenney (www.kenney.nl) | CC0 | Icons made smaller and put in strips on a background colour; badges composed from them |
 
 Licence: CC0 <https://creativecommons.org/publicdomain/zero/1.0/>.

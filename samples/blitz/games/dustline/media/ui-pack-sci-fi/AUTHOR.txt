@@ -2,6 +2,7 @@ UI Pack: Sci-fi
 Author: Kenney (www.kenney.nl)
 Page: https://kenney.nl/assets/ui-pack-sci-fi
 Licence: CC0 (see LICENSE.txt)
-Changes: Frames: corners cut out and recoloured. Font: renamed
+Changes: Frames: corners cut out and recoloured; panel.png is frame_panel.png's four corners joined into one 48 x 48
+picture with the edges and fill the game draws between them (for the menus' theme). Font: renamed
 
-Files: frame_active.png, frame_button.png, frame_panel.png, kenney-future.ttf
+Files: frame_active.png, frame_button.png, frame_panel.png, panel.png, kenney-future.ttf
