@@ -87,13 +87,7 @@ public sealed class GuiBridgeTests
             Print Hex(ReadPixel(100, 50) And $FFFFFF)
             Print Hex(ReadPixel(400, 200) And $FFFFFF)
             """).Output.Split('\n');
-        var panel = Theme.Dark.GetColor("panel", null, "color");
-        float a = panel.A / 255f;
-        var expected = (R: panel.R * a, G: panel.G * a, B: panel.B * a + 255 * (1 - a));
-        int inside = Convert.ToInt32(output[0], 16);
-        Assert.InRange((inside >> 16) & 255, expected.R - 4, expected.R + 4);
-        Assert.InRange((inside >> 8) & 255, expected.G - 4, expected.G + 4);
-        Assert.InRange(inside & 255, expected.B - 4, expected.B + 4);
+        AssertPanelOverBlue(output[0]);
         Assert.Equal("000000FF", output[1]);
     }
 
@@ -119,7 +113,7 @@ public sealed class GuiBridgeTests
             Print Hex(ReadPixel(100, 50) And $FFFFFF)
             Print Hex(ReadPixel(400, 200) And $FFFFFF)
             """).Output.Split('\n');
-        Assert.NotEqual("000000FF", output[0]);
+        AssertPanelOverBlue(output[0]);
         Assert.Equal("000000FF", output[1]);
     }
 
@@ -156,6 +150,40 @@ public sealed class GuiBridgeTests
         Assert.Equal("1\n", output);
     }
 
+    /// <summary>The window's input reaches the GUI through its events: a key press, typed characters and a click made
+    /// while the program runs, then several pumps (each starts a new window input step, clearing the window's own
+    /// edges) before GuiBegin. The GUI gets them at the next GuiBegin, once.</summary>
+    [Fact] public void Presses_and_typing_survive_the_pumps_before_GuiBegin()
+    {
+        var output = GraphicsRun.Run(Header + """
+            GuiBegin : GuiEnd
+            ProbeWindowPress
+            For i = 1 To 5
+                Delay 5
+                x = MouseX()
+            Next
+            Print ProbeWindowStillPressed()
+            GuiBegin
+            Print ProbeGuiStep()
+            GuiEnd
+            GuiBegin
+            Print ProbeGuiStep()
+            GuiEnd
+            """, host => host.IgnoreRealMouse = false, typeof(GuiProbe)).Output;
+        Assert.Equal("0\nA:1 typed:hi pressed:1 down:1\nA:0 typed: pressed:0 down:1\n", output);
+    }
+
+    static void AssertPanelOverBlue(string hex)
+    {
+        var panel = Theme.Dark.GetColor("panel", null, "color");
+        float a = panel.A / 255f;
+        var expected = (R: panel.R * a, G: panel.G * a, B: panel.B * a + 255 * (1 - a));
+        int inside = Convert.ToInt32(hex, 16);
+        Assert.InRange((inside >> 16) & 255, expected.R - 4, expected.R + 4);
+        Assert.InRange((inside >> 8) & 255, expected.G - 4, expected.G + 4);
+        Assert.InRange(inside & 255, expected.B - 4, expected.B + 4);
+    }
+
     static string Fails(string program) => GraphicsRun.Fails(Header + program).BlitzMessage;
 }
 
@@ -165,4 +193,33 @@ public static class GuiProbe
     /// <summary>1 when the GUI wanted the mouse at its last GuiEnd.</summary>
     [BlitzCommand] public static int ProbeGuiWantsMouse(BlitzRuntime runtime) =>
         runtime.State<GuiState>().Of(runtime).WantsMouse ? 1 : 0;
+
+    /// <summary>Presses A, types "hi" and presses the left button through the window's own input, as its events
+    /// would.</summary>
+    [BlitzCommand] public static void ProbeWindowPress(BlitzRuntime runtime)
+    {
+        var window = Window(runtime);
+        window.Keyboard.Press(Key.A);
+        window.Keyboard.Type('h');
+        window.Keyboard.Type('i');
+        window.Mouse.Press(MouseButton.Left);
+    }
+
+    /// <summary>1 while the window itself still reports the presses of <see cref="ProbeWindowPress"/> as this step's.</summary>
+    [BlitzCommand] public static int ProbeWindowStillPressed(BlitzRuntime runtime)
+    {
+        var window = Window(runtime);
+        return window.Keyboard.WasPressed(Key.A) || window.Mouse.WasPressed(MouseButton.Left)
+            || window.Keyboard.TypedThisStep.Length > 0 ? 1 : 0;
+    }
+
+    /// <summary>What the GUI's frame got: A pressed, the typed text, the left button pressed and held.</summary>
+    [BlitzCommand] public static string ProbeGuiStep(BlitzRuntime runtime)
+    {
+        var input = runtime.State<GuiState>().Of(runtime).Input;
+        return $"A:{(input.KeysPressed.Contains(Key.A) ? 1 : 0)} typed:{input.Typed} " +
+               $"pressed:{(input.PointerPressed ? 1 : 0)} down:{(input.PointerDown ? 1 : 0)}";
+    }
+
+    static Window Window(BlitzRuntime runtime) => ((WindowHost)runtime.Host).OpenWindowForTests!;
 }
