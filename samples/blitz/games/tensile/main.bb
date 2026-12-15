@@ -24,6 +24,7 @@ gW = WindowW(gWinSize) : gH = WindowH(gWinSize)
 AppTitle GAME_TITLE
 Graphics3D gW, gH, 32, 2
 SetBuffer BackBuffer()
+ApplyLook()
 SeedRnd MilliSecs()
 
 LoadFonts()
