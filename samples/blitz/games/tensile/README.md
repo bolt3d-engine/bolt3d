@@ -54,16 +54,29 @@ Studio, engine and author cards (any key skips), a title splash while loading, t
 (Play or Continue, Level select, Settings, Credits, Quit), a loading screen per chamber, the pause menu, a chamber
 complete screen with the time and the best time, and a "thank you for playing" ending followed by the credits.
 
+The menus, the settings, the pause menu and the chamber-complete screen are Bolt's GUI (`GuiPanel`, `GuiButton`,
+`GuiSlider`, `GuiCheckBox`), in the game's own look from `theme.txt`: graphite and white with the tether's amber. Up
+and Down (or Tab) choose, Enter or Space press, Left and Right move a slider, Esc goes back one page; the mouse works
+too. On the chamber-complete screen Enter goes on to the next chamber. Intro cards, the loading screens, the credits
+and the HUD are drawn by the game itself.
+
 ## Saved settings and progress
 
 Mouse sensitivity, invert Y, field of view, music and sound volume, hints, window size, the chambers unlocked and the
-best times are kept in a small text file:
+best times are Bolt's preferences (`SetPref`, `PrefFloat`, `PrefInt`). Run from this folder, they are in the file
+`.prefs` beside `main.bb`; in the game made with `bolt export`, in the player's own save folder. Delete the file to
+start over.
 
-- macOS: `~/Library/Application Support/Tensile/tensile.cfg`
-- Windows: `%APPDATA%\Tensile\tensile.cfg`
-- Linux: `~/.local/share/tensile/tensile.cfg`
+## Tuning
 
-Delete it to start over.
+The numbers that decide how the player feels are tweaks: `player/speed`, `player/jump`, `rope/climb`, `pulse/range`
+and `world/gravity` (in `src/player.bb`). Try a value for one run, or keep it in `tweaks.cfg` beside `main.bb`:
+
+```
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/tensile/main.bb --tweak player/jump=8.5
+```
+
+`bolt check main.bb --tweaks` lists them with their ranges. The autopilot's routes are made for the defaults.
 
 ## For testing
 
@@ -71,13 +84,13 @@ Words after `--` change how the game runs (any order):
 
 | Word | Effect |
 |---|---|
-| `autotest` | Short intro, then the autopilot plays all three chambers with the real input and physics, shows the ending and the credits, and ends. A chamber it cannot finish stops the program with an error naming the step. Never writes the save file. |
+| `autotest` | Short intro, then the autopilot plays all three chambers with the real input and physics, shows the ending and the credits, and ends. A chamber it cannot finish stops the program with an error naming the step. Neither reads nor writes the saved settings. |
 | `shots` | Saves screenshots (BMP) into `samples/blitz/games/tensile/shots/` on the way (with `autotest`: every menu page too) |
 | `beauty` | Saves framed pictures of each chamber into `shots/` and ends |
 | `level N` | Starts chamber N at once (with `autotest`: from chamber N to the end) |
 | `debug` | F4 free flight, F5 jump to the exit, F9 start the autopilot in this chamber, F12 a screenshot |
 | `quick` | Short intro screens |
-| `nosave` | Never write the save file |
+| `nosave` | Neither read nor write the saved settings |
 
 ```
 dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/tensile/main.bb --mute -- autotest
@@ -89,11 +102,12 @@ macOS through the runner: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.
 ## Files
 
 - `main.bb`: start-up and the main loop (menu, chambers, ending).
-- `src/globals.bb`: constants, types and shared state. `src/save.bb`: the settings file.
+- `src/globals.bb`: constants, types and shared state. `src/save.bb`: the settings, kept as preferences.
 - `src/textures.bb`: the procedural textures. `src/audio.bb`: sounds, music and the room hum.
-- `src/ui.bb`: fonts, text, screen quads and menu input. `src/screens.bb`: intro, menus, credits, loading, ending.
+- `src/ui.bb`: fonts, text, screen quads and the menus' look. `src/screens.bb`: intro, menus, credits, loading, ending.
+- `theme.txt`: the look of the menus for Bolt's GUI.
 - `src/world.bb`: building blocks of a chamber (panels, props, glass, anchors, buttons, doors, the exit).
-- `src/player.bb`: the physics capsule, the camera and the tether device (tether, pulse, carrying).
+- `src/player.bb`: the physics capsule, the camera and the tether device (tether, pulse, carrying), and the tweaks.
 - `src/levels.bb`: the three chambers. `src/autopilot.bb`: the autopilot and its route through each chamber.
 - `src/game.bb`: playing a chamber (input, HUD, pause, falls, the chamber's end, beauty shots).
 - `media/`: music and sounds (see `CREDITS.md`), `credits.txt`: the credits the game shows.
