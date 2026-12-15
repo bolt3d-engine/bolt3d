@@ -17,8 +17,7 @@ Dim MSeen(MAP_N - 1, MAP_N - 1)
 Dim MQx(MAP_N * MAP_N), MQz(MAP_N * MAP_N)
 
 Function TileDistance#(x1, z1, x2, z2)
-	Local dx# = x1 - x2, dz# = z1 - z2
-	Return Sqr(dx * dx + dz * dz)
+	Return Dist(x1, z1, x2, z2)
 End Function
 
 Function InMap(x, z)

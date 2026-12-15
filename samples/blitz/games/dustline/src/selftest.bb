@@ -648,7 +648,7 @@ Function TestScene()
 		x = 10 : z = 10
 		; the tile corner between sides i and i + 1
 		lo = 10 + 0.5 * ((i = 0 Or i = 1) - (i = 2 Or i = 3)) : hi = 10 + 0.5 * ((i = 1 Or i = 2) - (i = 0 Or i = 3))
-		d = Sqr((SupX - lo) * (SupX - lo) + (SupZ - hi) * (SupZ - hi))
+		d = Dist(SupX, SupZ, lo, hi)
 		If Abs(d - 0.5) > 0.001 Then ok = 0
 	Next
 	Check "curve supports under the rail", ok, SupX + "," + SupZ

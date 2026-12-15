@@ -193,8 +193,7 @@ End Function
 Function SyncView(snap = 0)
 	Local now = Day * DAY_TICKS + DayTick, ticks# = now - ViewTick, frame# = 1
 	ViewTick = now
-	If ticks < 0 Then ticks = 0
-	If ticks > 30 Then ticks = 30
+	ticks = Clamp(ticks, 0, 30)
 	If ViewPaused Then frame = 0
 	; colonists go on walking off the rocket while the game waits for an answer
 	If WaitingForPanel And ticks < 1 Then ticks = 1
@@ -238,16 +237,13 @@ Function UpdateCamera(arrows = 1)
 	If KeyDown(32) Or (arrows And KeyDown(205)) Then mx = mx + rx : mz = mz + rz
 	If KeyDown(30) Or (arrows And KeyDown(203)) Then mx = mx - rx : mz = mz - rz
 	CamTX = CamTX + mx * speed : CamTZ = CamTZ + mz * speed
-	If CamTX < 0 Then CamTX = 0
-	If CamTX > MAP_N - 1 Then CamTX = MAP_N - 1
-	If CamTZ < 0 Then CamTZ = 0
-	If CamTZ > MAP_N - 1 Then CamTZ = MAP_N - 1
+	CamTX = Clamp(CamTX, 0, MAP_N - 1)
+	CamTZ = Clamp(CamTZ, 0, MAP_N - 1)
 	CamDistGoal = CamDistGoal * (1 - MouseZSpeed() * 0.1)
 	If KeyDown(13) Then CamDistGoal = CamDistGoal * 0.975
 	If KeyDown(12) Then CamDistGoal = CamDistGoal * 1.025
-	If CamDistGoal < 6 Then CamDistGoal = 6
-	If CamDistGoal > 36 Then CamDistGoal = 36
-	CamDist = CamDist + (CamDistGoal - CamDist) * 0.18
+	CamDistGoal = Clamp(CamDistGoal, 6, 36)
+	CamDist = Lerp(CamDist, CamDistGoal, 0.18)
 	If KeyHit(16) Then CamYawGoal = CamYawGoal + 90
 	If KeyHit(18) Then CamYawGoal = CamYawGoal - 90
 	d = CamYawGoal - CamYaw

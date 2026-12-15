@@ -165,15 +165,6 @@ Function DrawIcon(ic, x, y, background = 0)
 	DrawBlock IconStrip(background), x, y, ic
 End Function
 
-; A bar filled from the left by share k.
-Function DrawBar(x, y, w, h, k#, r, g, b)
-	If k < 0 Then k = 0
-	If k > 1 Then k = 1
-	Color 6, 9, 18 : Rect x, y, w, h, 1
-	Color 40, 52, 86 : Rect x + 1, y + 1, w - 2, h - 2, 1
-	Color r, g, b : Rect x + 1, y + 1, (w - 2) * k, h - 2, 1
-End Function
-
 Function InRect(px, py, x, y, w, h)
 	Return px >= x And px < x + w And py >= y And py < y + h
 End Function
@@ -237,10 +228,7 @@ Function PanelT()
 End Function
 
 Function PanelMax%()
-	Local m = BedsForArrivals()
-	If m > RocketOffer Then m = RocketOffer
-	If m < 0 Then m = 0
-	Return m
+	Return Clamp(BedsForArrivals(), 0, RocketOffer)
 End Function
 
 ; Rocket panel buttons: 1 = less, 2 = more, 3 = confirm; 0 = none.
@@ -488,7 +476,7 @@ Function TrainUnder%(mx, my)
 		If TrLine(id) <> 0 And TrCar(id, 0) <> 0
 			For i = 0 To TRAIN_CARS - 1
 				CameraProject Camera, EntityX(TrCar(id, i), True), RAIL_TOP + 0.15, EntityZ(TrCar(id, i), True)
-				d = Sqr((ProjectedX() - mx) * (ProjectedX() - mx) + (ProjectedY() - my) * (ProjectedY() - my))
+				d = Dist(ProjectedX(), ProjectedY(), mx, my)
 				If d < bd Then bd = d : best = id
 			Next
 		EndIf
@@ -537,8 +525,7 @@ Function MakeInfo(x, z, train)
 			For i = 1 To b - 1
 				If BKind(i) = B_DOME And BStation(i) = st Then left = left - DOME_HOUSING
 			Next
-			If left < 0 Then left = 0
-			If left > DOME_HOUSING Then left = DOME_HOUSING
+			left = Clamp(left, 0, DOME_HOUSING)
 			AddInfo "Beds in use " + left + " of " + DOME_HOUSING
 			If left = 0 Then AddInfo "Empty: waiting for colonists", 3
 		Case B_STATION
