@@ -8,7 +8,7 @@ Tells whether the GUI is using the keys, so that the game leaves them alone.
 
 - Ask it before the game acts on a key. Above all, a program that quits on Escape asks it first: while a text field has the keys, Escape leaves the field, and the program should not end. `If KeyHit(1) And GuiWantsKeys() = 0 Then End`.
 - Read the key once a frame, before `GuiBegin`, and ask `GuiWantsKeys()` there too. It answers for the last frame's GUI, which is the one the player was typing into.
-- It answers for the last `GuiEnd`. Before the first `GuiEnd` it is 0.
+- It answers for the last `GuiEnd`. Before the first `GuiEnd` it is 0. A GUI not drawn in the last frame wants nothing: once a frame without `GuiBegin` has passed, it is 0.
 - Blitz3D does not have this command, so a program that uses it does not run on real Blitz3D.
 
 ## See also

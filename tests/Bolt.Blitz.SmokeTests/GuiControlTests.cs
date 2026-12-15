@@ -162,6 +162,78 @@ public sealed class GuiControlTests
         Assert.True(output[3] < output[0], $"the label did not move up: {string.Join(", ", output)}");
     }
 
+    /// <summary>A pause menu that is the program's only GUI, with the game's Escape guarded by GuiWantsKeys(). The menu
+    /// is drawn while paused; frame 1 is paused.</summary>
+    const string PauseOverlay = Header + """
+        paused = True
+        For frame = 1 To 8
+            esc = KeyHit(1)
+            If esc And GuiWantsKeys() = 0 Then paused = True : Print "paused at " + frame
+            Cls
+            If paused
+                GuiBegin
+                GuiPanel "p", 0, 0, 300, 200
+                If GuiButton("Resume") Then paused = False : Print "resumed at " + frame
+                GuiEndPanel
+                If GuiBack() Then paused = False : Print "resumed at " + frame
+                GuiEnd
+            EndIf
+            Flip
+        Next
+        """;
+
+    /// <summary>Escape on the program's keyboard once frame <paramref name="frame"/> has begun (after the previous
+    /// Flip), for its KeyHit; and the GUI's input at each GuiBegin from <paramref name="gui"/>.</summary>
+    static Action<WindowHost> ResumeThenEscape(Func<int, GuiInput, GuiInput> gui, int frame) => host =>
+    {
+        int begins = 0, first = -1;   // first: the presents before frame 1's Flip (Graphics presents too)
+        host.GuiInputForTests = input =>
+        {
+            if (first < 0) first = host.Presents;
+            return gui(++begins, input with { Pointer = new Vector2(-100, -100) });
+        };
+        host.Script.When(() => first >= 0 && host.Presents >= first + frame - 1, h =>
+        {
+            h.InjectKey(1, true);
+            h.InjectKey(1, false);
+        });
+    };
+
+    /// <summary>Final review, ruling R5: a GUI not drawn in the last frame wants no keys. Resumed with GuiBack() (Escape
+    /// to the GUI only) in frame 2, the game draws no GUI from frame 3; the Escape of frame 5 pauses it again.</summary>
+    [Fact] public void After_GuiBack_resumes_and_the_GUI_is_gone_Escape_pauses_again() =>
+        Assert.Equal("resumed at 2\npaused at 5\n", Run(PauseOverlay, ResumeThenEscape((begin, input) =>
+            begin == 2 ? input with { KeysPressed = new HashSet<Key> { Key.Escape } } : input, 5)));
+
+    /// <summary>The same, resumed with Down and Enter on the Resume button (the GUI used keys: navigation).</summary>
+    [Fact] public void After_Enter_resumes_and_the_GUI_is_gone_Escape_pauses_again() =>
+        Assert.Equal("resumed at 3\npaused at 6\n", Run(PauseOverlay, ResumeThenEscape((begin, input) => begin switch
+        {
+            2 => input with { KeysPressed = new HashSet<Key> { Key.Down } },
+            3 => input with { KeysPressed = new HashSet<Key> { Key.Enter } },
+            _ => input,
+        }, 6)));
+
+    /// <summary>GuiWantsMouse likewise: 1 with the pointer over the panel, still 1 in the first frame without the GUI
+    /// (it answers for the last frame's GuiEnd), 0 once a whole frame had no GUI.</summary>
+    [Fact] public void A_GUI_not_drawn_in_the_last_frame_wants_no_mouse()
+    {
+        var source = Header + """
+            For frame = 1 To 4
+                Cls
+                If frame <= 2
+                    GuiBegin
+                    GuiPanel "p", 0, 0, 300, 200
+                    GuiEndPanel
+                    GuiEnd
+                EndIf
+                Print GuiWantsMouse()
+                Flip
+            Next
+            """;
+        Assert.Equal("1\n1\n1\n0\n", Run(source, host => host.GuiInputForTests = input => input with { Pointer = new Vector2(50, 50) }));
+    }
+
     [Fact] public void GuiBack_is_1_on_the_gamepad_back_button()
     {
         var source = Header + """

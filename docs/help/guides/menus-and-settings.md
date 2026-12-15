@@ -128,7 +128,8 @@ SetBuffer BackBuffer()
 x# = 400 : y# = 300 : dots = 0
 paused = False : quit = False
 While Not quit
-	esc = KeyHit(1)
+	; Escape is the game's only when the GUI did not use it (GuiWantsKeys() answers for the last frame).
+	esc = KeyHit(1) > 0 And GuiWantsKeys() = 0
 	If Not paused
 		x = x + 4 * (KeyDown(205) - KeyDown(203))
 		y = y + 4 * (KeyDown(208) - KeyDown(200))

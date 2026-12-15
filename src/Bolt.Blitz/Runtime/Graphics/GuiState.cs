@@ -33,8 +33,17 @@ internal sealed class GuiState : IDisposable
 
     /// <summary>GuiWantsKeys: the GUI's <see cref="Gui.WantsKeys"/> at the last GuiEnd, or the program took that frame's
     /// Back with GuiBack(). The engine leaves Back out (a game that reads Escape itself must still get it); a program
-    /// that took it must not act on the same key again when its own KeyHit reads it a frame late.</summary>
-    public bool WantsKeys(Gui gui) => gui.WantsKeys || (InFrame ? backTakenBefore : backTaken);
+    /// that took it must not act on the same key again when its own KeyHit reads it a frame late. False once a frame
+    /// without GuiBegin has passed (<see cref="Shown"/>).</summary>
+    public bool WantsKeys(Gui gui) => Shown && (gui.WantsKeys || (InFrame ? backTakenBefore : backTaken));
+
+    /// <summary>GuiWantsMouse: the GUI's <see cref="Gui.WantsMouse"/> at the last GuiEnd, while <see cref="Shown"/>.</summary>
+    public bool WantsMouse(Gui gui) => Shown && gui.WantsMouse;
+
+    /// <summary>True when the GUI was begun in this frame or the last (between the two Flips before this one): a GUI no
+    /// longer drawn wants nothing. The frame after the GUI's last one still counts, so a key the GUI used in its last
+    /// frame, read by the program's KeyHit before the next Flip, is still the GUI's.</summary>
+    bool Shown => begunThisFrame || begunLastFrame;
 
     /// <summary>True between GuiBegin and GuiEnd.</summary>
     public bool InFrame { get; private set; }
