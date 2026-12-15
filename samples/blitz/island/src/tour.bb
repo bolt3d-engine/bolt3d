@@ -302,18 +302,18 @@ End Function
 
 Function TourAt(cam,t#)
 	Local k=0
-	t=Limit(t,0,tourEnd)
+	t=Clamp(t,0,tourEnd)
 	While k<keyCount-2 And t>keyTime(k+1) : k=k+1 : Wend
 	PositionEntity cam,Between(k,0,t),Between(k,1,t),Between(k,2,t)
 	RotateEntity cam,Between(k,4,t),Between(k,3,t),0
 	SetIslandZoom cam,Between(k,6,t)
-	tourFocus=Limit(Between(k,7,t),0,1)
+	tourFocus=Clamp(Between(k,7,t),0,1)
 End Function
 
 ; every camera effect, from where the camera is (see the top of this file)
 Function TourEffects(focus#)
-	Local cave#=Smooth(0,6,islandInto)        ; 0 outside .. 1 from 6 rings into the passage
-	Local hall#=Smooth(18,27,islandInto)      ; 0 in the passage .. 1 in the hall
+	Local cave#=SmoothStep(0,6,islandInto)        ; 0 outside .. 1 from 6 rings into the passage
+	Local hall#=SmoothStep(18,27,islandInto)      ; 0 in the passage .. 1 in the hall
 	Local wet#=islandWet
 	Local dry#=1-wet
 	Local level#
@@ -327,9 +327,9 @@ Function TourEffects(focus#)
 	; out of the cave's mouth the day blinds (blinding#, story.bb): the glow at its strongest and the picture white
 	; for a moment, then both ease back
 	EffectEnable fxGlow,dry>0 Or blinding>0
-	GlowThreshold fxGlow,Mix(Mix(Mix(0.85,0.6,cave),0.7,hall),0,blinding)
-	GlowStrength fxGlow,Mix(Mix(Mix(0.4,1.0,cave),0.9,hall)*dry,3,blinding)
-	GlowRadius fxGlow,Mix(Mix(Mix(10,20,cave),14,hall),32,blinding)
+	GlowThreshold fxGlow,Lerp(Lerp(Lerp(0.85,0.6,cave),0.7,hall),0,blinding)
+	GlowStrength fxGlow,Lerp(Lerp(Lerp(0.4,1.0,cave),0.9,hall)*dry,3,blinding)
+	GlowRadius fxGlow,Lerp(Lerp(Lerp(10,20,cave),14,hall),32,blinding)
 	If blinding>0
 		ShowEntity blindQuad
 		EntityAlpha blindQuad,blinding
@@ -345,7 +345,7 @@ Function TourEffects(focus#)
 	EffectEnable fxFilter,(cave>0 Or wet>0)
 	ColorFilterBrightness fxFilter,1+0.2*cave*(1-hall)+0.05*hall+0.05*wet
 	ColorFilterContrast fxFilter,1+0.08*hall+0.05*wet
-	ColorFilterTint fxFilter,Mix(Mix(255,255,hall),170,wet),Mix(Mix(255,242,hall),230,wet),Mix(Mix(255,225,hall),245,wet)
+	ColorFilterTint fxFilter,Lerp(Lerp(255,255,hall),170,wet),Lerp(Lerp(255,242,hall),230,wet),Lerp(Lerp(255,225,hall),245,wet)
 
 	; wobble: under water
 	EffectEnable fxWobble,wet>0

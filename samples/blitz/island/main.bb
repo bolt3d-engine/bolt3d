@@ -132,8 +132,8 @@ If sweep
 			CaveAxis ring+0.5
 			aheadX#=wallX : aheadZ#=wallZ
 			CaveAxis ring
-			span#=Sqr((aheadX-wallX)^2+(aheadZ-wallZ)^2)
-			aside#=1.8*Smooth(30,36,ring)
+			span#=Dist(wallX,wallZ,aheadX,aheadZ)
+			aside#=1.8*SmoothStep(30,36,ring)
 			PositionEntity camera,wallX+(aheadZ-wallZ)/span*aside,CAVE_FLOOR+1.6,wallZ-(aheadX-wallX)/span*aside
 			CaveAxis ring-5+pass*10
 			PositionEntity tourLook,wallX,CAVE_FLOOR+1.3,wallZ
@@ -263,11 +263,11 @@ End Function
 Function Fly(seconds#)
 	If seconds>0.1 Then seconds=0.1
 	; the tour's zoom and depth of field ease away over about half a second
-	SetIslandZoom camera,islandZoom+(1-islandZoom)*seconds*5
-	flyFocus=flyFocus*(1-seconds*5)
+	SetIslandZoom camera,Lerp(islandZoom,1,seconds*5)
+	flyFocus=Lerp(flyFocus,0,seconds*5)
 	If flyFocus<0.01 Then flyFocus=0
 	flyYaw=flyYaw-MouseXSpeed()*0.15
-	flyPitch=Limit(flyPitch+MouseYSpeed()*0.15,-89,89)
+	flyPitch=Clamp(flyPitch+MouseYSpeed()*0.15,-89,89)
 	MoveMouse GraphicsWidth()/2,GraphicsHeight()/2
 	RotateEntity camera,flyPitch,flyYaw,0
 	Local speed#=6*seconds
@@ -314,12 +314,12 @@ End Function
 ; unless it is there, not under water)
 Function SoundNear(channel,sx#,sy#,sz#,volume#,near#)
 	If channel=0 Then Return
-	Local d#=Sqr((EntityX(camera,True)-sx)^2+(EntityY(camera,True)-sy)^2+(EntityZ(camera,True)-sz)^2)
+	Local d#=Dist3(EntityX(camera,True),EntityY(camera,True),EntityZ(camera,True),sx,sy,sz)
 	Loudness channel,volume/(1+(d/near)^2)*(1-islandWet)
 End Function
 
 Function Loudness(channel,volume#)
-	If channel Then ChannelVolume channel,Limit(volume,0,1)
+	If channel Then ChannelVolume channel,Clamp(volume,0,1)
 End Function
 
 ; how loud everything is for a camera where UpdateIsland found this one, at island time t
@@ -328,11 +328,11 @@ Const DISCO_HEARD#=60        ; the disco's music starts within this many metres 
 Function UpdateSounds(t#)
 	Local x#=EntityX(camera,True), y#=EntityY(camera,True), z#=EntityZ(camera,True)
 	Local dry#=1-islandWet
-	Local outside#=1-Smooth(0,8,islandInto)
+	Local outside#=1-SmoothStep(0,8,islandInto)
 	Local i,d#,nearest#=1000000
 
 	; drips: in the cave, loudest in the hall
-	Loudness dripsChannel,(0.25+0.75*Smooth(8,INTO_HALL,islandInto))*Smooth(0,4,islandInto)*dry
+	Loudness dripsChannel,Lerp(0.25,1,SmoothStep(8,INTO_HALL,islandInto))*SmoothStep(0,4,islandInto)*dry
 
 	; the brook: by how near its nearest point is (it runs through the cave too)
 	For i=0 To brookCount-1
@@ -342,7 +342,7 @@ Function UpdateSounds(t#)
 	Loudness brookChannel,0.9/(1+nearest/36)*dry
 
 	; wind: outside, more the higher the camera is
-	Loudness windChannel,(0.2+0.24*Limit(y/40,0,1))*outside*dry
+	Loudness windChannel,Lerp(0.2,0.44,Clamp(y/40,0,1))*outside*dry
 
 	; bubbles: under water
 	Loudness bubblesChannel,0.8*islandWet
@@ -351,7 +351,7 @@ Function UpdateSounds(t#)
 	; near the disco, and starts again when it ends only while the camera is under water (so never on the way up, and
 	; in free flight it keeps going round only down there). Heard through water: muffled, quieter the further the
 	; disco, and quiet above the surface. A new channel starts unmuffled, so the filter is set every frame.
-	d=Sqr((x-discoX)^2+(y-discoY)^2+(z-discoZ)^2)
+	d=Dist3(x,y,z,discoX,discoY,discoZ)
 	If discoMusic And d<DISCO_HEARD And (Not ChannelPlaying(discoChannel)) And (islandWet>0 Or (y<2 And y<lastCamY))
 		discoChannel=PlayMusic("media/dance-music-1/dance.mp3")
 		If discoChannel=0 Then discoMusic=False
@@ -360,8 +360,8 @@ Function UpdateSounds(t#)
 		If Not islandStill Then discoStart=t
 	EndIf
 	lastCamY=y
-	Loudness discoChannel,Mix(0.15,1,islandWet)/(1+(d/14)^2)
-	If discoChannel Then ChannelLowPass discoChannel,Mix(0.95,0.8,islandWet)
+	Loudness discoChannel,Lerp(0.15,1,islandWet)/(1+(d/14)^2)
+	If discoChannel Then ChannelLowPass discoChannel,Lerp(0.95,0.8,islandWet)
 	; under water everything sounds as in a large wet room
 	WorldReverb "underwater",0.8*islandWet
 
@@ -396,8 +396,8 @@ Function UpdateSounds(t#)
 	Local shore#=1/(1+(GroundY(x,z)/5)^2)
 	Loudness surfChannel,0.28*shore*outside*dry
 	; birdsong: round the palms (the one by the brook's mouth stands for them), not high above them
-	d=Sqr((x-coconutX)^2+(z-coconutZ)^2)
-	Loudness birdsChannel,0.44/(1+(d/45)^2)*(1-0.6*Limit(y/60,0,1))*outside*dry
+	d=Dist(x,z,coconutX,coconutZ)
+	Loudness birdsChannel,0.44/(1+(d/45)^2)*(1-0.6*Clamp(y/60,0,1))*outside*dry
 	; wind, the surf and the birds sound dull under water as they fade out
 	If windChannel Then ChannelLowPass windChannel,0.8*islandWet
 	If surfChannel Then ChannelLowPass surfChannel,0.8*islandWet
