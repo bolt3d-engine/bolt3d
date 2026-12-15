@@ -15,8 +15,8 @@ public static class ThemeValues
     /// <summary>The properties a theme key can name, with a control or without one.</summary>
     public static IReadOnlySet<string> Properties { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "color", "text-color", "hover-color", "pressed-color", "border-color", "focus-color", "fill-color", "radius", "border",
-        "padding", "spacing", "font", "image", "sound",
+        "color", "text-color", "hover-color", "pressed-color", "border-color", "focus-color", "fill-color",
+        "ground-color", "radius", "border", "padding", "spacing", "font", "image", "sound",
     };
 
     /// <summary>The key of the theme's scale. It is global only.</summary>
@@ -52,6 +52,8 @@ public static class ThemeValues
         ["padding"] = "8",
         ["spacing"] = "6",
         ["font"] = "builtin 16",
+        ["ground-color"] = "#00000000",
+        ["scroll.padding"] = "0",
         ["panel.color"] = "#22252bdd",
         ["scale"] = "1",
     };
@@ -71,6 +73,8 @@ public static class ThemeValues
         ["padding"] = "8",
         ["spacing"] = "6",
         ["font"] = "builtin 16",
+        ["ground-color"] = "#00000000",
+        ["scroll.padding"] = "0",
         ["panel.color"] = "#f5f6f8dd",
         ["scale"] = "1",
     };

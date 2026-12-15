@@ -219,29 +219,101 @@ public sealed class GuiDrawingTests
     }
 
     [Fact]
-    public void A_huge_radius_draws_from_a_box_texture_no_larger_than_the_button()
+    public void A_huge_radius_builds_a_small_texture_and_radius_6_is_shared_by_children()
+    {
+        using (var t = new GuiTesting())
+        {
+            t.Gui.Theme = Theme.Parse("button.radius = 0\nbutton.border = 0");
+            Rect rect = default;
+            void Frame() => t.Run(g =>
+            {
+                g.Button("OK");
+                rect = g.LastRect;
+            });
+            Frame();
+            t.Gui.Theme["button.radius"] = "9999";
+            int before = t.Fake.Calls.Count;
+            int quads = t.Fake.Quads().Count;
+            Frame();
+            Assert.True(t.QuadsDrawn > 0);
+            string created = Assert.Single(t.Fake.Calls.Skip(before),
+                c => c.StartsWith("CreateTexture ", StringComparison.Ordinal));
+            var (width, height) = SizeOf(created);
+            // The texture is a filled box and a ring side by side, each a square of the corner's twice plus one, and
+            // the corner is at most 64 pixels.
+            Assert.InRange(height, 1, 2 * 64 + 1);
+            Assert.InRange(width, 1, 2 * (2 * 64 + 1) + 1);
+            // Its corners shrink to fit the button.
+            var drawn = t.Fake.Quads().Skip(quads).ToList();
+            Assert.Equal(rect.X, drawn.Min(q => q.min.X));
+            Assert.Equal(rect.Bottom, drawn.Max(q => q.max.Y));
+        }
+
+        // Under the default radius 6, the check mark, slider bar, fill and thumb, the selection and the caret are
+        // drawn from the box texture of their parents: one box texture in all.
+        using (var t = new GuiTesting())
+        {
+            int before = t.Fake.Calls.Count;
+            OptionsPanel(t);
+            var boxes = t.Fake.Calls.Skip(before).Where(c => c.StartsWith("CreateTexture ", StringComparison.Ordinal))
+                .Select(SizeOf).Where(s => s.Width == 2 * s.Height + 1).ToList();
+            Assert.Equal((27, 13), Assert.Single(boxes));
+        }
+    }
+
+    static (int Width, int Height) SizeOf(string createTexture)
+    {
+        string[] size = createTexture.Split(' ')[1].Split('x');
+        return (int.Parse(size[0]), int.Parse(size[1]));
+    }
+
+    // Runs frames of an options panel (a slider, a ticked check box, a text field and two buttons) until the field has
+    // the keys and its text selected; the last frame is the one to look at. Returns the field's box.
+    static Rect OptionsPanel(GuiTesting t)
+    {
+        bool music = true;
+        float volume = 0.5f;
+        string name = "Player";
+        Rect field = default;
+        void Options(Gui g)
+        {
+            using (g.Panel("options", 0, 0, 500, 300, Anchor.Center))
+            {
+                g.Slider("Volume", ref volume, 0, 1);
+                g.CheckBox("Music", ref music);
+                g.TextField("Name", ref name);
+                field = g.LastRect;
+                using (g.Row())
+                {
+                    g.Button("OK");
+                    g.Button("Cancel");
+                }
+            }
+        }
+        t.Run(Options);
+        var at = new Vector2(field.Right - 4, field.Y + field.Height / 2) * t.Gui.Scale;
+        t.Run(Options, GuiTesting.Input(at, pressed: true, released: true));
+        var away = new Vector2(5, 5);
+        t.Run(Options, GuiTesting.Input(away, keysPressed: [Key.A], keysDown: [Key.A, Key.ControlLeft]));
+        t.Run(Options, GuiTesting.Input(away));
+        Assert.True(t.Gui.WantsKeys);
+        return field;
+    }
+
+    [Fact]
+    public void A_full_options_panel_stays_within_eight_draw_calls()
     {
         using var t = new GuiTesting();
-        t.Gui.Theme = Theme.Parse("button.radius = 0\nbutton.border = 0");
-        Rect rect = default;
-        void Frame() => t.Run(g =>
-        {
-            g.Button("OK");
-            rect = g.LastRect;
-        });
-        Frame();
-        t.Gui.Theme["button.radius"] = "9999";
-        int before = t.Fake.Calls.Count;
-        Frame();
-        Assert.True(t.QuadsDrawn > 0);
-        string created = Assert.Single(t.Fake.Calls.Skip(before),
-            c => c.StartsWith("CreateTexture ", StringComparison.Ordinal));
-        string[] size = created.Split(' ')[1].Split('x');
-        int width = int.Parse(size[0]), height = int.Parse(size[1]);
-        // The texture is a filled box and a ring side by side, each a square of the corner's twice plus one.
-        float shorter = MathF.Min(rect.Width, rect.Height);
-        Assert.InRange(height, 1, shorter + 1);
-        Assert.InRange(width, 1, 2 * (shorter + 1) + 1);
+        int before = t.Fake.Quads().Count;
+        var field = OptionsPanel(t);
+        // The selection is drawn: a quad of the fill colour inside the field.
+        var fill = Theme.Dark.GetColor("textfield", null, "fill-color");
+        var last = t.Fake.Quads().TakeLast(t.QuadsDrawn).ToList();
+        float scale = t.Gui.Scale;
+        var box = new Rect(field.X * scale, field.Y * scale, field.Width * scale, field.Height * scale);
+        Assert.Contains(last, q => q.color == fill && box.Contains(q.min) && q.min.X > box.X + box.Width / 2);
+        Assert.True(t.QuadsDrawn > 8);
+        Assert.InRange(t.DrawCalls, 1, 8);
     }
 
     [Fact]

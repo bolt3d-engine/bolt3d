@@ -67,18 +67,22 @@ internal sealed class GuiPainter
     /// <summary>A control's font, baked at its size times the scale.</summary>
     internal Font FontFor(FontSpec spec) => GuiFonts.Get(gui.Theme, spec, scale, frame);
 
+    /// <summary>The largest radius and border, in pixels, a box texture is made with.</summary>
+    const int MaxCornerPixels = 64;
+
     /// <summary>A rounded box in GUI units: filled, with a border ring over it. Drawn from a generated texture per
-    /// radius and border as up to nine quads each, so boxes of one look batch together. The radius and the border are
-    /// kept within half the box's shorter side, so a huge one (a "pill" button) makes no texture larger than the box.
-    /// A clear colour is not drawn.</summary>
+    /// radius and border as up to nine quads each, so boxes of one look batch together, small ones inside a control
+    /// with it. The texture's radius and border are capped at 64 pixels, so a huge one (a "pill" button) makes a small
+    /// texture; the corners drawn shrink to fit each box. A clear colour is not drawn.</summary>
     internal void Box(Rect r, Color fill, Color border, float radius, float borderWidth)
     {
         var dest = Snap(r);
         if (dest.Width <= 0 || dest.Height <= 0)
             return;
-        float half = MathF.Floor(MathF.Min(dest.Width, dest.Height) / 2);
-        int radiusPx = (int)MathF.Min(MathF.Round(MathF.Max(0, radius) * scale), half);
-        int borderPx = borderWidth > 0 ? (int)MathF.Min(MathF.Max(1, MathF.Round(borderWidth * scale)), half) : 0;
+        int radiusPx = (int)MathF.Min(MathF.Round(MathF.Max(0, radius) * scale), MaxCornerPixels);
+        int borderPx = borderWidth > 0
+            ? (int)MathF.Min(MathF.Max(1, MathF.Round(borderWidth * scale)), MaxCornerPixels)
+            : 0;
         bool hasFill = fill.A > 0, hasRing = borderPx > 0 && border.A > 0;
         if (!hasFill && !hasRing)
             return;

@@ -115,8 +115,10 @@ while (window.IsOpen)
 - Blocks are `using` scopes. `Panel(id, x, y, width, height, anchor)` places a rectangle of the screen; the `Anchor`
   says which point x and y measure from (on the right and bottom, inward). Inside it, controls stack as a column.
   `Row()` puts them side by side, `Column()` stacks them, `Grid(columns)` fills equal columns row by row, and
-  `Scroll(id, height)` clips its contents and scrolls them with the wheel or the bar. Text wider than its panel is
-  clipped to it.
+  `Scroll(id, height)` clips its contents and scrolls them with the wheel or the bar (pressed, dragged or tapped). It
+  lays its contents out inside its `padding` (`scroll.padding`, 0 in the built-in themes) and draws a box in its
+  `ground-color` behind them, with its `radius`, `border` and `border-color`; the built-in ground is clear, and a
+  clear ground draws nothing. Text wider than its panel is clipped to it.
 - Controls take their value by `ref` and return true when it changed: `CheckBox`, `Slider(text, ref value, min, max)`,
   `TextField`. `Button` returns true when pressed. `Label`, `Progress(value)` (0 to 1), `Spinner`, `Image(texture,
   source)` and `AnimImage(texture, frames, fps)` only show. Every control and block takes an optional class for the
@@ -136,11 +138,13 @@ while (window.IsOpen)
   sees the same keys and mouse.
 - Only keys and the pad give a button, check box or slider the focus. Clicking one clears the focus, so a HUD button
   clicked once is not pressed again by the player's Space; clicking a text field gives it the focus and the keys.
-- `WantsMouse` and `WantsKeys` describe the last `End`: the pointer was over a panel, a control or a scroll region, or
-  held a press on a control; a text field had the keys, or a key or the pad's A moved the focus or acted on a control.
-  Check them before the game takes a click or a key. `Back` is true in a frame where the player pressed the gamepad's
-  second face button, or Escape when no text field has the keys (while one has them, Escape leaves the field instead).
-  It is never true while `KeysEnabled` is false.
+- `WantsMouse` and `WantsKeys` describe the last `End`. `WantsMouse`: the pointer was over a panel, an interactive
+  control (a button, check box, slider or text field) or a scroll region, or held a press on a control; labels,
+  progress bars, images and spinners outside a panel are click-through, as a HUD needs. `WantsKeys`: a text field had
+  the keys, or a key or the pad's A moved the focus or acted on a control. Check them before the game takes a click or
+  a key. `Back` is true in a frame where the player pressed the gamepad's second face button, or Escape when no text
+  field has the keys (while one has them, Escape leaves the field instead). It is never true while `KeysEnabled` is
+  false.
 - `SoundRequested` is raised with the full path of a theme's `sound` when a button or check box that has one is
   clicked or pressed (other controls raise none). The GUI plays nothing itself; play it with `Bolt.Audio` or anything
   else.
@@ -162,12 +166,13 @@ button.sound = click.wav
 
 - Controls: `button`, `checkbox`, `slider`, `textfield`, `label`, `panel`, `progress`, `spinner`, `scroll`, `image`,
   `row`, `column`, `grid`.
-- Properties: `color`, `text-color`, `hover-color`, `pressed-color`, `border-color`, `focus-color` and `fill-color`
-  (`#rgb`, `#rrggbb` or `#rrggbbaa`); `radius`, `border`, `padding` and `spacing` (GUI units); `font` (a name and a
-  size: `builtin`, a font file, or an installed family); `image` (a path and the border in pixels that keeps its size
-  when the image is stretched as a 9-slice); `sound` (a path). `fill-color` is the accent: a slider's fill, a progress
-  bar's fill, a ticked check box and a text field's selection. The global keys are `scale` (0.25 to 4) and `font`,
-  with the properties as defaults for every control.
+- Properties: `color`, `text-color`, `hover-color`, `pressed-color`, `border-color`, `focus-color`, `fill-color` and
+  `ground-color` (`#rgb`, `#rrggbb` or `#rrggbbaa`); `radius`, `border`, `padding` and `spacing` (GUI units); `font`
+  (a name and a size: `builtin`, a font file, or an installed family); `image` (a path and the border in pixels that
+  keeps its size when the image is stretched as a 9-slice); `sound` (a path). `fill-color` is the accent: a slider's
+  fill, a progress bar's fill, a ticked check box and a text field's selection. `ground-color` is the box a scroll
+  region draws behind its contents (clear, `#00000000`, by default). The global keys are `scale` (0.25 to 4) and
+  `font`, with the properties as defaults for every control.
 - `Theme.Dark` (the default) and `Theme.Light` are the built-ins; each get is a fresh copy. They are plain stand-ins
   for now; a later plan gives them the approved look, with the same keys.
 - `Theme.Load(path)` reads a file; paths in it are relative to its folder. `Theme.Parse(text)` reads text. Keys not set

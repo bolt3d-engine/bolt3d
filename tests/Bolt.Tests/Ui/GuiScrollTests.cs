@@ -140,6 +140,65 @@ public sealed class GuiScrollTests
     }
 
     [Fact]
+    public void A_tap_on_the_scroll_bar_moves_the_thumb()
+    {
+        using var t = new GuiTesting();
+        RunList(t, 20, 100);
+        var seen = RunList(t, 20, 100);
+        float content = Content(seen);
+        float barX = seen.Region.Right - 4;
+
+        // A tap (pressed and released in one step) beside the thumb brings the thumb's middle there, as a press does.
+        RunList(t, 20, 100, GuiTesting.Input(new Vector2(barX, seen.Region.Bottom - 1), pressed: true, released: true));
+        Assert.Equal(content - 100, Offset(RunList(t, 20, 100)), 0.01f);
+        RunList(t, 20, 100, GuiTesting.Input(new Vector2(barX, seen.Region.Y + 50), pressed: true, released: true));
+        Assert.Equal((content - 100) / 2, Offset(RunList(t, 20, 100)), 1f);
+        RunList(t, 20, 100, GuiTesting.Input(new Vector2(barX, seen.Region.Y + 1), pressed: true, released: true));
+        Assert.Equal(0, Offset(RunList(t, 20, 100)));
+    }
+
+    [Fact]
+    public void A_scroll_region_draws_its_ground_and_pads_its_content()
+    {
+        using var t = new GuiTesting();
+        var ground = new Color(0x10, 0x20, 0x30);
+        var edge = new Color(0x40, 0x50, 0x60);
+
+        // By default there is no ground: nothing of the theme's border colour is drawn around the region.
+        RunList(t, 2, 100);
+        int before = t.Fake.Quads().Count;
+        var plain = RunList(t, 2, 100);
+        var borderColor = Theme.Dark.GetColor("scroll", null, "border-color");
+        Assert.DoesNotContain(t.Fake.Quads().Skip(before), q => q.color == borderColor
+            && plain.Region.Contains(q.min) && plain.Region.Contains(q.max - new Vector2(0.01f)));
+        Assert.Equal(plain.Region.Y, plain.Labels[0].Y);
+
+        t.Gui.Theme = Theme.Parse(
+            "scroll.ground-color = #102030\nscroll.border-color = #405060\nscroll.padding = 10\n");
+        RunList(t, 2, 100);
+        before = t.Fake.Quads().Count;
+        var seen = RunList(t, 2, 100);
+        Assert.Equal(new Rect(108, 108, 384, 100), seen.Region);
+        Assert.Equal(seen.Region, BoundsOf(t, before, ground));
+        Assert.Equal(seen.Region, BoundsOf(t, before, edge));
+        // The content is laid out inside the padding.
+        Assert.Equal(new Rect(118, 118, 364, seen.Labels[0].Height), seen.Labels[0]);
+
+        // Scrolled to the end, the last item stops the padding above the region's bottom; the bar stays at the edge.
+        RunList(t, 20, 100);
+        before = t.Fake.Quads().Count;
+        var full = RunList(t, 20, 100);
+        Assert.Equal(full.Region.Right - 8, BoundsOf(t, before, BarColor)!.Value.X);
+        Assert.Equal(full.Region.Width - 8 - 20, full.Labels[0].Width);
+        RunList(t, 20, 100, GuiTesting.Input(Centre(full.Region), wheel: -100));
+        var end = RunList(t, 20, 100);
+        Assert.Equal(end.Region.Bottom - 10, end.Labels[^1].Bottom, 0.01f);
+        RunList(t, 20, 100, GuiTesting.Input(Centre(full.Region), wheel: 100));
+        var top = RunList(t, 20, 100);
+        Assert.Equal(top.Region.Y + 10, top.Labels[0].Y, 0.01f);
+    }
+
+    [Fact]
     public void Contents_are_clipped_to_the_region()
     {
         using var t = new GuiTesting(1920, 1080);

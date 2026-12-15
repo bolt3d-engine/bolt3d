@@ -33,6 +33,21 @@ public sealed class ThemeTests
     }
 
     [Fact]
+    public void Ground_color_is_a_colour_defaulting_to_transparent()
+    {
+        Assert.Contains("ground-color", ThemeValues.Properties);
+        var clear = new Color(0, 0, 0, 0);
+        foreach (var built in new[] { Theme.Parse(""), Theme.Dark, Theme.Light })
+        {
+            Assert.Equal(clear, built.GetColor("scroll", null, "ground-color"));
+            Assert.Equal(0f, built.GetNumber("scroll", null, "padding"));
+        }
+        var t = Theme.Parse("scroll.ground-color = #10203040\n");
+        Assert.Equal(new Color(0x10, 0x20, 0x30, 0x40), t.GetColor("scroll", null, "ground-color"));
+        Assert.Throws<ArgumentException>(() => t["scroll.ground-color"] = "12");
+    }
+
+    [Fact]
     public void A_missing_key_falls_back_to_the_built_in()
     {
         var t = Theme.Parse("");

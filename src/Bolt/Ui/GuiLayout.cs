@@ -29,6 +29,9 @@ internal sealed class GuiLayout : IDisposable
 
     public bool IsScroll => kind == Kind.Scroll;
 
+    /// <summary>A scroll region's padding, or 0 for the other blocks.</summary>
+    public float Padding { get; private set; }
+
     /// <summary>A scroll region's state, or null for the other blocks.</summary>
     public Gui.ScrollState? Scroll { get; private set; }
 
@@ -39,6 +42,7 @@ internal sealed class GuiLayout : IDisposable
         PanelId = id;
         Panel = rect;
         Scroll = null;
+        Padding = 0;
         Start(Kind.Panel, rect.X + padding, rect.Y + padding, MathF.Max(0, rect.Width - 2 * padding), spacing, 1);
     }
 
@@ -49,18 +53,21 @@ internal sealed class GuiLayout : IDisposable
         PanelId = null;
         Panel = default;
         Scroll = null;
+        Padding = 0;
         Start(kind, x, y, width, spacing, columns);
     }
 
-    /// <summary>Opens a scroll region at a rectangle; its content is laid out as a column of a width, from the
-    /// region's top moved up by the scroll offset.</summary>
-    public void StartScroll(string name, Rect region, float contentWidth, float spacing, Gui.ScrollState state)
+    /// <summary>Opens a scroll region at a rectangle; its content is laid out as a column of a width, inside the
+    /// padding from the region's top-left and moved up by the scroll offset.</summary>
+    public void StartScroll(string name, Rect region, float padding, float contentWidth, float spacing,
+        Gui.ScrollState state)
     {
         Name = name;
         PanelId = null;
         Panel = region;
         Scroll = state;
-        Start(Kind.Scroll, region.X, region.Y - state.Offset, contentWidth, spacing, 1);
+        Padding = padding;
+        Start(Kind.Scroll, region.X + padding, region.Y + padding - state.Offset, contentWidth, spacing, 1);
     }
 
     void Start(Kind kind, float x, float y, float width, float spacing, int columns)
