@@ -97,12 +97,9 @@ While Not KeyHit(KEY_ESC)
 	If KeyDown(KEY_LEFT) Then pan = pan - 0.02
 	If KeyDown(KEY_W) Then pitch = pitch + 300
 	If KeyDown(KEY_S) Then pitch = pitch - 300
-	If volume < 0 Then volume = 0
-	If volume > 1 Then volume = 1
-	If pan < -1 Then pan = -1
-	If pan > 1 Then pan = 1
-	If pitch < 11025 Then pitch = 11025
-	If pitch > 88200 Then pitch = 88200
+	volume = Clamp(volume, 0, 1)
+	pan = Clamp(pan, -1, 1)
+	pitch = Clamp(pitch, 11025, 88200)
 	If musicChannel <> 0
 		ChannelVolume musicChannel, volume
 		ChannelPan musicChannel, pan

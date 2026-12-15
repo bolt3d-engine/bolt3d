@@ -14,10 +14,8 @@ While Not KeyHit(1)
 	If KeyDown(200) Then y = y - 5
 	If KeyDown(208) Then y = y + 5
 
-	If x < 0 Then x = 0
-	If x > 760 Then x = 760
-	If y < 0 Then y = 0
-	If y > 560 Then y = 560
+	x = Clamp(x, 0, 760)
+	y = Clamp(y, 0, 560)
 
 	Cls
 	Color 80,160,255

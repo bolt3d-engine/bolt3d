@@ -32,13 +32,11 @@ While Not KeyHit(1)
 ## Step 3: stay inside the window
 
 ```bb
-	If x < 0 Then x = 0
-	If x > 760 Then x = 760
-	If y < 0 Then y = 0
-	If y > 560 Then y = 560
+	x = Clamp(x, 0, 760)
+	y = Clamp(y, 0, 560)
 ```
 
-The square is 40 pixels wide, so its left edge can go no further right than 760. These four lines pull it back when it would leave the window.
+The square is 40 pixels wide, so its left edge can go no further right than 760. `Clamp(x, 0, 760)` gives `x` back when it is between 0 and 760, and otherwise the nearest of the two, so these two lines pull the square back when it would leave the window.
 
 ## Step 4: draw the square
 
@@ -82,10 +80,8 @@ While Not KeyHit(1)
 	If KeyDown(200) Then y = y - 5
 	If KeyDown(208) Then y = y + 5
 
-	If x < 0 Then x = 0
-	If x > 760 Then x = 760
-	If y < 0 Then y = 0
-	If y > 560 Then y = 560
+	x = Clamp(x, 0, 760)
+	y = Clamp(y, 0, 560)
 
 	Cls
 	Color 80,160,255

@@ -54,8 +54,7 @@ While Not KeyHit(KEY_ESC)
 	If KeyHit(KEY_LEFT) Then cursor = cursor - 1
 	If KeyHit(KEY_DOWN) Then cursor = cursor + 16
 	If KeyHit(KEY_UP) Then cursor = cursor - 16
-	If cursor < 0 Then cursor = 0
-	If cursor > 255 Then cursor = 255
+	cursor = Clamp(cursor, 0, 255)
 	If cursor >= size Then cursor = size - 1
 
 	If KeyHit(KEY_1)

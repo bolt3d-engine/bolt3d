@@ -44,7 +44,7 @@ clock = MilliSecs()
 
 Repeat
 	now = MilliSecs() : dt# = (now - clock) / 1000.0 : clock = now
-	If dt > 0.1 Then dt = 0.1
+	dt = Clamp(dt, 0, 0.1)
 
 	; Escape is read once a frame. GuiWantsKeys() still answers for the last frame: 1 while a text field has the keys,
 	; and then this Escape is the field's (it leaves the field), not the program's.
@@ -181,10 +181,8 @@ Function Play(dt#)
 	speed# = PrefFloat("speed", 6) * dt
 	MoveEntity player, (KeyDown(KEY_RIGHT) - KeyDown(KEY_LEFT)) * speed, 0, (KeyDown(KEY_UP) - KeyDown(KEY_DOWN)) * speed
 	x# = EntityX(player) : z# = EntityZ(player)
-	If x < -9 Then x = -9
-	If x > 9 Then x = 9
-	If z < -9 Then z = -9
-	If z > 9 Then z = 9
+	x = Clamp(x, -9, 9)
+	z = Clamp(z, -9, 9)
 	PositionEntity player, x, 0.5, z
 	For i = 1 To GEMS
 		If taken(i) = 0 And EntityDistance(player, gem(i)) < 0.9
