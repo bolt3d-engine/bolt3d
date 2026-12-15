@@ -24,6 +24,18 @@ internal sealed class GuiState : IDisposable
     bool keysEnabled = true;
     bool begunThisFrame, begunLastFrame;   // a GuiBegin since the last Flip, and between the two Flips before it
 
+    // Whether GuiBack() gave 1 for the latest GuiBegin's Back, and for the one before it (kept while a frame is open, so
+    // GuiWantsKeys keeps answering for the last GuiEnd).
+    bool backTaken, backTakenBefore;
+
+    /// <summary>GuiBack() gave 1: the program took the GUI's Back (Escape or the pad's B) as its own.</summary>
+    public void BackTaken() => backTaken = true;
+
+    /// <summary>GuiWantsKeys: the GUI's <see cref="Gui.WantsKeys"/> at the last GuiEnd, or the program took that frame's
+    /// Back with GuiBack(). The engine leaves Back out (a game that reads Escape itself must still get it); a program
+    /// that took it must not act on the same key again when its own KeyHit reads it a frame late.</summary>
+    public bool WantsKeys(Gui gui) => gui.WantsKeys || (InFrame ? backTakenBefore : backTaken);
+
     /// <summary>True between GuiBegin and GuiEnd.</summary>
     public bool InFrame { get; private set; }
 
@@ -187,6 +199,8 @@ internal sealed class GuiState : IDisposable
                 PadPressed = noPadButtons,
             };
         begunThisFrame = true;
+        backTakenBefore = backTaken;
+        backTaken = false;
         var graphics = runtime.Graphics;
         current.Begin(graphics.DrawInto(graphics.Back), input);
         InFrame = true;

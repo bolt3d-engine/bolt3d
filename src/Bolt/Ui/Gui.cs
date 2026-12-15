@@ -77,7 +77,11 @@ public sealed partial class Gui
     public bool WantsMouse { get; private set; }
 
     /// <summary>True when, at the last <see cref="End"/>, a text field had the keys for typing, or a key or the
-    /// gamepad moved the focus or acted on a control in that frame: the game should not take the keys.</summary>
+    /// gamepad moved the focus, acted on a control or made a text field let the keys go (Enter or Escape) in that
+    /// frame: the game should not take the keys. A key the GUI used counts in the frame it used it, so a game that reads
+    /// the same press a frame later (its input read before Begin, the key arriving between that read and Begin) still
+    /// sees it as the GUI's. <see cref="Back"/> is not counted: a game that acts on Back knows the key was the GUI's,
+    /// and one that reads Escape itself instead must still get it.</summary>
     public bool WantsKeys { get; private set; }
 
     /// <summary>When true (the default), keys and the gamepad move between controls. When false they are left to the
@@ -151,6 +155,7 @@ public sealed partial class Gui
         pressedSeen = false;
         pointerOver = false;
         keysSeen = false;
+        fieldLetGo = false;
         BeginFocus();
         LastRect = default;
         root.StartBlock(GuiLayout.Kind.Column, "", 0, 0, ScreenWidth, NumberOf("column", null, "spacing"));
@@ -183,7 +188,7 @@ public sealed partial class Gui
         if (!keysSeen)
             keysId = null;
         EndFocus();
-        WantsKeys = keysId != null || navigated;
+        WantsKeys = keysId != null || navigated || fieldLetGo;
         (lastPanels, lastPanelIds) = (new List<Rect>(panels), new List<string>(panelIds));
         Sweep();
         try

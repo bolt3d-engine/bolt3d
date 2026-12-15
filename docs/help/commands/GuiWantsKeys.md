@@ -2,7 +2,7 @@ Tells whether the GUI is using the keys, so that the game leaves them alone.
 
 ## Returns
 
-1 when, at the last `GuiEnd`, a text field had the keys, or a key or the gamepad moved the focus or acted on a control. Otherwise 0.
+1 when, at the last `GuiEnd`, a text field had the keys or let them go on Enter or Escape, or a key or the gamepad moved the focus or acted on a control, or `GuiBack()` gave 1 in that frame. Otherwise 0. A key counts in the frame the GUI used it, so an Escape that arrives after the program's `KeyHit(1)` and is taken by the GUI's `GuiBegin` is still the GUI's when `KeyHit(1)` reads it in the next frame.
 
 ## Things to know
 

@@ -649,11 +649,12 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     /// <summary>The GUI's input for this frame, read from the window without consuming anything (the program's keys,
     /// characters and clicks stay where they were), with the pointer where MouseX and MouseY put it, in program pixels.
-    /// What is held (keys, the left button) is read now, injected keys (<see cref="InjectKey"/>) included; what happens once (presses, releases, typed characters, the
-    /// wheel, gamepad presses) is everything since the last call, gathered across the window's pumps
-    /// (<see cref="HostInputFeed.TakeGuiStep"/>): the window starts a new input step at each pump, and a frame has many.
-    /// While the real mouse is ignored (<see cref="IgnoreRealMouse"/>), the left button is the injected one and the wheel
-    /// is still. <see cref="GuiInputForTests"/>, when set, has the last word.</summary>
+    /// What is held (keys, the left button) is read now, injected keys (<see cref="InjectKey"/>) included; what happens
+    /// once (presses, releases, typed characters, the wheel, gamepad presses) is everything since the last call, gathered
+    /// across the window's pumps (<see cref="HostInputFeed.TakeGuiStep"/>): the window starts a new input step at each
+    /// pump, and a frame has many. Injected keys, characters and wheel notches count as the window's. While the real
+    /// mouse is ignored (<see cref="IgnoreRealMouse"/>), the left button is the injected one and the wheel turns only by
+    /// injected notches. <see cref="GuiInputForTests"/>, when set, has the last word.</summary>
     public Bolt.Ui.GuiInput ReadGuiInput()
     {
         PumpForInput();
@@ -681,7 +682,6 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
                 PointerDown = down,
                 PointerPressed = down && !guiPointerDown,
                 PointerReleased = !down && guiPointerDown,
-                Wheel = 0,
             };
             guiPointerDown = down;
         }

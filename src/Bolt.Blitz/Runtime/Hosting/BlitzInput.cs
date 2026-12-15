@@ -180,6 +180,7 @@ internal sealed class BlitzInput
     static Key[] BuildScancodeKeys()
     {
         var keys = new Key[256];
+        Array.Fill(keys, Key.Unknown);
         for (var k = KeyScancodes.Length - 1; k >= 0; k--)   // backwards: the first key of a shared scancode wins
             if (KeyScancodes[k] is > 0 and < 256)
                 keys[KeyScancodes[k]] = (Key)k;

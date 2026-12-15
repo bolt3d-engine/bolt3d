@@ -64,7 +64,7 @@ internal sealed class HostInputFeed
         input = new BlitzInput();
         promptInput = null;
         injectedDown.Clear();
-        TakeGuiStep();
+        ClearGuiStep();
         guiTakenSinceFlip = false;
     }
 
@@ -198,13 +198,19 @@ internal sealed class HostInputFeed
     {
         var step = (new HashSet<Key>(guiKeysPressed), new HashSet<GamepadButton>(guiPadPressed), guiTyped.ToString(),
             guiWheel, guiPointerPressed, guiPointerReleased);
+        ClearGuiStep();
+        guiTakenSinceFlip = true;
+        return step;
+    }
+
+    // Drops what the GUI's step gathered, without handing it over.
+    void ClearGuiStep()
+    {
         guiKeysPressed.Clear();
         guiPadPressed.Clear();
         guiTyped.Clear();
         guiWheel = 0;
         guiPointerPressed = guiPointerReleased = false;
-        guiTakenSinceFlip = true;
-        return step;
     }
 
     /// <summary>At the start of Flip: when the GUI took no step since the last Flip (a frame without GuiBegin), what was
@@ -212,7 +218,7 @@ internal sealed class HostInputFeed
     public void GuiFlipped()
     {
         if (!guiTakenSinceFlip)
-            TakeGuiStep();
+            ClearGuiStep();
         guiTakenSinceFlip = false;
     }
 
@@ -252,10 +258,12 @@ internal sealed class HostInputFeed
         lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
     }
 
-    /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
+    /// <summary>The wheel turns by whole notches (positive away from the user), for the program and the GUI.</summary>
     public void InjectWheel(int notches)
     {
-        if (runtime is not null && promptInput is null)
-            input.Wheel(notches * 120);
+        if (!ForGui)
+            return;
+        input.Wheel(notches * 120);
+        guiWheel += notches;
     }
 }

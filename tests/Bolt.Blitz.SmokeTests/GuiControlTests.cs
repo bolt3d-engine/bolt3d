@@ -128,6 +128,40 @@ public sealed class GuiControlTests
         Assert.Equal(expected, Run(source, null));
     }
 
+    /// <summary>Wheel notches injected while the real mouse is ignored (as <c>bolt run --input</c>'s <c>wheel</c> lines
+    /// are) scroll a GuiScroll under the pointer: injected during frame 2's GuiBegin, they reach frame 3.</summary>
+    [Fact] public void An_injected_wheel_scrolls_a_GuiScroll()
+    {
+        var source = Header + """
+            For frame = 1 To 4
+                Cls
+                GuiBegin
+                GuiPanel "p", 0, 0, 400, 300
+                GuiScroll "s", 100
+                    GuiLabel "line 1" : ProbeGuiRemember : y = ProbeGuiY()
+                    For i = 2 To 20 : GuiLabel "line " + i : Next
+                GuiEndScroll
+                ProbeGuiRemember
+                GuiEndPanel
+                GuiEnd
+                Print y
+                Flip
+            Next
+            """;
+        GuiControlProbe.Rect = null;
+        int frame = 0;
+        var output = Run(source, host => host.GuiInputForTests = input =>
+        {
+            if (++frame == 2)
+                host.InjectWheel(-3);
+            var at = GuiControlProbe.Rect is { } r ? new Vector2(r.X + r.Width / 2, r.Y + r.Height / 2) : new Vector2(-100, -100);
+            return input with { Pointer = at };
+        }).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
+        Assert.Equal(4, output.Length);
+        Assert.Equal(output[0], output[1]);
+        Assert.True(output[3] < output[0], $"the label did not move up: {string.Join(", ", output)}");
+    }
+
     [Fact] public void GuiBack_is_1_on_the_gamepad_back_button()
     {
         var source = Header + """

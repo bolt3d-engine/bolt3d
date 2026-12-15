@@ -156,9 +156,11 @@ public sealed class GuiFocusTests
         Assert.False(t.Gui.Back);
         Run(t, m, Pad(GamepadButton.B));
         Assert.True(t.Gui.Back);
+        Assert.False(t.Gui.WantsKeys);   // Back is left to the game: one that acts on it knows
         Assert.False(m.A);
         Run(t, m, None);
         Assert.False(t.Gui.Back);
+        Assert.False(t.Gui.WantsKeys);
         Run(t, m, Pad(GamepadButton.DPadUp));
         Assert.Equal("m/T", t.Gui.FocusedId);
     }
@@ -231,6 +233,37 @@ public sealed class GuiFocusTests
         Assert.Equal("x", m.Text);
         Assert.True(m.FieldChanged);
         Assert.True(t.Gui.WantsKeys);
+    }
+
+    /// <summary>A key the GUI used counts in WantsKeys in the frame it used it: Enter or Escape that make a text field
+    /// let the keys go. A game that reads its keys before Begin reads a key that arrived after that read a frame late;
+    /// WantsKeys of the GUI's frame then tells it the key was the GUI's. Escape as Back is not counted: the game decides
+    /// whether it takes Back or reads Escape itself.</summary>
+    [Fact]
+    public void WantsKeys_counts_a_field_let_go_by_a_key_but_not_Back()
+    {
+        using var t = Testing();
+        var m = new Menu();
+        Run(t, m, None);
+        Run(t, m, Keys(Key.Escape));
+        Assert.True(t.Gui.Back);
+        Assert.False(t.Gui.WantsKeys);
+
+        for (int i = 0; i < 5; i++)
+            Run(t, m, Keys(Key.Tab));
+        Assert.Equal("m/T", t.Gui.FocusedId);
+        Run(t, m, Keys(Key.Enter));
+        Run(t, m, None);
+        Assert.True(t.Gui.WantsKeys);
+        foreach (var key in new[] { Key.Escape, Key.Enter })
+        {
+            Run(t, m, Keys(key));
+            Assert.False(t.Gui.Back);
+            Assert.True(t.Gui.WantsKeys);
+            Run(t, m, None);
+            Assert.False(t.Gui.WantsKeys);
+            Run(t, m, Keys(Key.Enter));   // the field takes the keys again
+        }
     }
 
     [Fact]

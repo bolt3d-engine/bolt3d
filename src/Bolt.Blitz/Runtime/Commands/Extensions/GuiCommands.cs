@@ -161,9 +161,15 @@ public static class GuiCommands
     /// scroll region) or held a press that started on a control: the game should leave the mouse alone.</summary>
     [BlitzCommand] public static int GuiWantsMouse(BlitzRuntime runtime) => State(runtime).Of(runtime).WantsMouse ? 1 : 0;
 
-    /// <summary>GuiWantsKeys(): 1 when, at the last GuiEnd, a text field had the keys, or a key or the gamepad moved
-    /// the focus or acted on a control: the game should leave the keys alone.</summary>
-    [BlitzCommand] public static int GuiWantsKeys(BlitzRuntime runtime) => State(runtime).Of(runtime).WantsKeys ? 1 : 0;
+    /// <summary>GuiWantsKeys(): 1 when, at the last GuiEnd, a text field had the keys or let them go on Enter or Escape,
+    /// a key or the gamepad moved the focus or acted on a control, or GuiBack() gave 1 in that frame: the game should
+    /// leave the keys alone. A key counts in the frame the GUI used it, so a program that reads Escape with KeyHit before
+    /// GuiBegin, and so reads one that arrived after that read a frame late, still sees it as the GUI's.</summary>
+    [BlitzCommand] public static int GuiWantsKeys(BlitzRuntime runtime)
+    {
+        var state = State(runtime);
+        return state.WantsKeys(state.Of(runtime)) ? 1 : 0;
+    }
 
     /// <summary>GuiKeys on: whether keys and the gamepad move between controls (1, the default). A HUD over gameplay
     /// sets 0, leaving the keys to the game; a text field the player clicked still takes typing.</summary>
@@ -171,8 +177,16 @@ public static class GuiCommands
         runtime.State<GuiState>().KeysEnabled = on != 0;
 
     /// <summary>GuiBack(): 1 in a GUI frame where the player asked to go back: Escape (when no text field has the
-    /// keys) or the gamepad's second face button. Always 0 after GuiKeys 0.</summary>
-    [BlitzCommand] public static int GuiBack(BlitzRuntime runtime) => State(runtime).Of(runtime).Back ? 1 : 0;
+    /// keys) or the gamepad's second face button. Always 0 after GuiKeys 0. Once it has given 1, GuiWantsKeys() counts
+    /// that frame's key as the GUI's.</summary>
+    [BlitzCommand] public static int GuiBack(BlitzRuntime runtime)
+    {
+        var state = State(runtime);
+        if (!state.Of(runtime).Back)
+            return 0;
+        state.BackTaken();
+        return 1;
+    }
 
     // ----- looks -----
 

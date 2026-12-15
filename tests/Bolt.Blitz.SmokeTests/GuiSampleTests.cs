@@ -26,8 +26,9 @@ public sealed class GuiSampleTests : IDisposable
     /// the GUI's input at each GuiBegin (from 1), the pointer off the window and no keys unless it says otherwise; it
     /// may also press keys on the window's keyboard or inject them, which the GUI then sees when
     /// <paramref name="windowKeys"/> is set (else the window's keys and typing are dropped). Returns how many frames the
-    /// GUI saw; the run must end by End.</summary>
-    int Run(Func<int, WindowHost, GuiInput, GuiInput> perFrame, bool windowKeys = false)
+    /// GUI saw; the run must end by End. <paramref name="setup"/> runs on the host before the run (a pump-point script,
+    /// say); <see cref="_frames"/> counts the GuiBegins so far while it runs.</summary>
+    int Run(Func<int, WindowHost, GuiInput, GuiInput> perFrame, bool windowKeys = false, Action<WindowHost>? setup = null)
     {
         var source = SampleDir();
         Assert.True(File.Exists(Path.Combine(source, "main.bb")), "samples/blitz/gui/main.bb is missing");
@@ -37,14 +38,22 @@ public sealed class GuiSampleTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
-        int frames = 0;
+        _frames = 0;
         var (host, _) = GraphicsRun.RunFile(_temp["main.bb"], o =>
         {
             o.WorkingDirectory = _temp.Path;
             o.Mute = true;
-        }, h => h.GuiInputForTests = input =>
+        }, h =>
         {
-            frames++;
+            setup?.Invoke(h);
+            h.GuiInputForTests = input => Script(h, input);
+        });
+        Assert.True(host.EndedByEnd, "the sample did not end by End");
+        return _frames;
+
+        GuiInput Script(WindowHost h, GuiInput input)
+        {
+            var frames = ++_frames;
             if (frames > 200)
                 h.InjectForcedClose();   // a sample that never ends fails below instead of hanging the run
             var still = input with
@@ -59,10 +68,10 @@ public sealed class GuiSampleTests : IDisposable
                 PadPressed = new HashSet<GamepadButton>(),
             };
             return perFrame(frames, h, still);
-        });
-        Assert.True(host.EndedByEnd, "the sample did not end by End");
-        return frames;
+        }
     }
+
+    int _frames;
 
     static GuiInput Press(GuiInput input, Key key) => input with { KeysPressed = new HashSet<Key> { key } };
 
@@ -182,5 +191,52 @@ public sealed class GuiSampleTests : IDisposable
         var lines = File.ReadAllLines(Prefs);
         Assert.Contains("name = xPlayer", lines);   // Enter gives the field the keys with the caret at the start
         Assert.Contains("volume = 0.95", lines);
+    }
+
+    /// <summary>An Escape injected at the pump point inside GuiBegin of frame <paramref name="frame"/> (as GuiBegin reads
+    /// its input), so after the program's KeyHit(1) of that frame: the GUI acts on it in that frame, and the program's
+    /// KeyHit reads it in the next. A key pressed during the update or RenderWorld arrives like this.</summary>
+    void EscapeInsideGuiBegin(WindowHost host, int frame) =>
+        host.Script.When(() => _frames == frame - 1 && Environment.StackTrace.Contains("ReadGuiInput", StringComparison.Ordinal),
+            h =>
+            {
+                h.InjectKey(1, true);
+                h.InjectKey(1, false);
+            });
+
+    /// <summary>Final review: an Escape that the name field takes in frame 5 (it lets the keys go) is read by the
+    /// program's KeyHit in frame 6, where GuiWantsKeys() (frame 5's) must still be 1, so the sample does not quit. A
+    /// second Escape, injected during frame 7's GuiBegin callback (so before frame 8's KeyHit), quits it in frame 8.</summary>
+    [Fact] public void An_Escape_the_text_field_took_inside_GuiBegin_does_not_also_quit()
+    {
+        var frames = Run((frame, host, input) =>
+        {
+            if (frame == 7)
+            {
+                host.InjectKey(1, true);
+                host.InjectKey(1, false);
+            }
+            return frame switch
+            {
+                2 => Press(input, Key.Down),
+                3 => Press(input, Key.Enter),
+                _ => input,
+            };
+        }, windowKeys: true, setup: h => EscapeInsideGuiBegin(h, 5));
+        Assert.Equal(8, frames);
+    }
+
+    /// <summary>Final review: an Escape taken as GuiBack() by the options screen in frame 8 (back to the title) is read by
+    /// the program's KeyHit in frame 9, on the title screen, where it would quit: GuiWantsKeys() is 1 because the program
+    /// took the GUI's Back. Up and Enter on Quit then end it in frame 12.</summary>
+    [Fact] public void An_Escape_taken_as_GuiBack_inside_GuiBegin_does_not_also_quit()
+    {
+        var frames = Run(ToOptions((frame, _, input) => frame switch
+        {
+            11 => Press(input, Key.Up),
+            12 => Press(input, Key.Enter),
+            _ => input,
+        }), windowKeys: true, setup: h => EscapeInsideGuiBegin(h, 8));
+        Assert.Equal(12, frames);
     }
 }

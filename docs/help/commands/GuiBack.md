@@ -10,6 +10,7 @@ Tells whether the player asked to go back in this frame, with Escape or the game
 - It answers for this frame's GUI, from `GuiBegin` on.
 - A GUI that has just appeared takes no key presses in its first frame. So the Escape that opens a pause menu does not also close it at once.
 - With `GuiKeys 0` it is always 0.
+- Once it has given 1, `GuiWantsKeys()` is 1 for that frame, so a `KeyHit(1)` that reads the same Escape a frame later does not act on it again.
 - Blitz3D does not have this command, so a program that uses it does not run on real Blitz3D.
 
 ## See also

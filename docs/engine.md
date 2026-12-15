@@ -143,8 +143,11 @@ while (window.IsOpen)
 - `WantsMouse` and `WantsKeys` describe the last `End`. `WantsMouse`: the pointer was over a panel, an interactive
   control (a button, check box, slider or text field) or a scroll region, or held a press on a control; labels,
   progress bars, images and spinners outside a panel are click-through, as a HUD needs. `WantsKeys`: a text field had
-  the keys, or a key or the pad's A moved the focus or acted on a control. Check them before the game takes a click or
-  a key. `Back` is true in a frame where the player pressed the gamepad's second face button, or Escape when no text
+  the keys, or let them go on Enter or Escape, or a key or the pad's A moved the focus or acted on a control. A key
+  counts in the frame the GUI used it, so a game that reads its keys before `Begin` (and so reads a key that arrived
+  after that read one frame late) still sees it as the GUI's. `Back` is not counted: a game that acts on `Back` knows
+  the key was the GUI's, and one that reads Escape itself must still get it. Check them before the game takes a click
+  or a key. `Back` is true in a frame where the player pressed the gamepad's second face button, or Escape when no text
   field has the keys (while one has them, Escape leaves the field instead). It is never true while `KeysEnabled` is
   false.
 - `SoundRequested` is raised with the full path of a theme's `sound` when a button or check box that has one is
