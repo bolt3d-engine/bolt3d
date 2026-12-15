@@ -5,7 +5,7 @@
 ;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb
 ;
 ; Words after "--" (none are needed to play):
-;   cheats       F1 wins the level, F2 gives gold, F3 a mage level, F4 god mode
+;   cheats       F5 wins the level, F2 gives gold, F3 a mage level, F4 god mode (F1 is the tweaks panel)
 ;   level N      skips the intro and starts level N with a strong mage (for testing)
 ;   autotest     plays the whole campaign by itself, fast, and ends (the smoke test uses it)
 ;   balance      plays by itself like autotest, but the wall can fall (to judge the difficulty)
@@ -45,6 +45,7 @@ HidePointer
 InitTables()
 InitLevelTexts()
 LoadFonts()
+ApplyLook()
 If autoShots Then CreateDir "shots"
 
 StartIntro()
@@ -120,7 +121,7 @@ Function DoBattle()
 		Return
 	EndIf
 	If cheats
-		If KeyHit(KEY_F1) And levelResult = 0 Then levelResult = 1 : levelOverT = 0 : For e.Enemy = Each Enemy : Kill e, 1 : Next : For s.SpawnEv = Each SpawnEv : Delete s : Next : spawnLeft = 0
+		If KeyHit(KEY_F5) And levelResult = 0 Then levelResult = 1 : levelOverT = 0 : For e.Enemy = Each Enemy : Kill e, 1 : Next : For s.SpawnEv = Each SpawnEv : Delete s : Next : spawnLeft = 0
 		If KeyHit(KEY_F2) Then gold = gold + 500
 		If KeyHit(KEY_F3) Then GainXp XpFor(mageLvl) - xp
 		If KeyHit(KEY_F4) Then cheatGod = 1 - cheatGod
@@ -173,7 +174,6 @@ Function AutoDrive()
 				Else
 					; the campaign is over
 					DebugLog "AUTOTEST DONE kills=" + totalKills + " mage=" + mageLvl
-					SaveSettings()
 					End
 				EndIf
 			EndIf

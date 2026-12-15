@@ -79,8 +79,7 @@ While Not KeyHit(KEY_ESC)
 	If up Or down
 		If up Then speed = speed + 0.1
 		If down Then speed = speed - 0.1
-		If speed < 0.1 Then speed = 0.1
-		If speed > 2 Then speed = 2
+		speed = Clamp(speed, 0.1, 2)
 		Animate human, mode, speed, seq(current), 0
 	EndIf
 	If KeyDown(KEY_LEFT) Then TurnEntity human, 0, 2, 0

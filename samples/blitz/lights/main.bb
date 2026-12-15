@@ -82,13 +82,11 @@ While Not KeyHit(KEY_ESC)
 	If KeyHit(KEY_3) Then spotOn = Not spotOn
 	If KeyDown(KEY_UP) Then bulbRange = bulbRange + 6 * dt
 	If KeyDown(KEY_DOWN) Then bulbRange = bulbRange - 6 * dt
-	If bulbRange < 1 Then bulbRange = 1
-	If bulbRange > 12 Then bulbRange = 12
+	bulbRange = Clamp(bulbRange, 1, 12)
 	LightRange bulb, bulbRange
 	If KeyDown(KEY_RIGHT) Then outer = outer + 20 * dt
 	If KeyDown(KEY_LEFT) Then outer = outer - 20 * dt
-	If outer < 20 Then outer = 20
-	If outer > 90 Then outer = 90
+	outer = Clamp(outer, 20, 90)
 	LightConeAngles spot, inner, outer
 
 	; The bulb circles at a height of 3, the spot stands high and aims at a point that moves on a figure of eight.

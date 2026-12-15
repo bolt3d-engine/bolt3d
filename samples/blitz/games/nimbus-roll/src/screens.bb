@@ -58,8 +58,7 @@ Function LogoScreen()
 			Rect 0, y, w, 8, True
 		Next
 		; a ball rolls in from the left and stops in the middle
-		p# = ClampF(f / 70.0, 0, 1)
-		e# = 1 - (1 - p) * (1 - p) * (1 - p)
+		e# = Ease(f / 70.0, "out-cubic")
 		bx = -60 + (w / 2 + 60) * e
 		by = h / 2 - 60
 		r = 46 * ScreenH / 720
@@ -136,7 +135,7 @@ Function DrawLoading(msg$)
 	ShadowText(w / 2, h / 3 + 80, "Rolling high above the clouds", 230, 240, 255, False, 1)
 	bw = w / 2 : bx = w / 4 : by = h * 2 / 3
 	Color 30, 50, 100 : Rect bx, by, bw, 22, True
-	Color 255, 220, 100 : Rect bx + 3, by + 3, (bw - 6) * ClampF(Float(LoadingStep) / LoadingSteps, 0, 1), 16, True
+	Color 255, 220, 100 : Rect bx + 3, by + 3, (bw - 6) * Clamp(Float(LoadingStep) / LoadingSteps, 0, 1), 16, True
 	Color 255, 255, 255 : Rect bx, by, bw, 22, False
 	SetFont FontTiny
 	ShadowText(w / 2, by + 36, msg, 240, 245, 255, False, 1)
@@ -171,27 +170,29 @@ End Function
 Function MainMenu(auto = 0)
 	PlayTune("menu")
 	SceneStart(MenuLevel)
-	MenuClear()
-	nextLevel = NextLevelToPlay()
-	If BestTime(1) > 0 Then MenuAdd("Continue  (level " + nextLevel + ")") Else MenuAdd("Play")
-	MenuAdd("Level select")
-	MenuAdd("Settings")
-	MenuAdd("Credits")
-	MenuAdd("Quit")
-	MenuSel = 1
+	If BestTime(1) > 0 Then play$ = "Continue  (level " + NextLevelToPlay() + ")" Else play$ = "Play"
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	Repeat
 		SceneStep()
 		DrawTitle(GraphicsHeight() / 9)
-		MenuDraw(GraphicsWidth() / 2, GraphicsHeight() * 0.42, 0)
-		DrawFooter("Arrows or mouse to choose, Enter to pick")
+		c = 0
+		GuiBegin
+		GuiPanel "main", 0, 70, 400, 306, "center"
+			If Button(play, "primary") Then c = 1
+			If Button("Level select") Then c = 2
+			If Button("Settings") Then c = 3
+			If Button("Credits") Then c = 4
+			If Button("Quit", "danger") Then c = 5
+		GuiEndPanel
+		If GuiBack() Then c = 5
+		GuiEnd
+		MenuKeySounds()
+		DrawFooter("Arrows or mouse to choose, Enter to pick, Esc to quit")
 		If AutoFrames = 30 Then Shot("05-menu")
 		EndFrame()
 		If AutoTest And AutoFrames > 35 Then Return auto
-		c = MenuInput()
 		If c > 0 Then Return c
-		If c = -1 Then MenuSel = 5
 	Forever
 End Function
 
@@ -202,81 +203,59 @@ Function NextLevelToPlay()
 	Return Unlocked
 End Function
 
-; Returns the level chosen, or 0 for back.
+; Returns the level chosen, or 0 for back. Two levels to a row: their buttons, and under them their best times.
 Function LevelSelect(auto = 0)
 	PlayTune("menu")
 	SceneStart(MenuLevel)
-	sel = NextLevelToPlay()
+	nextN = NextLevelToPlay()
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	Repeat
 		SceneStep()
-		w = GraphicsWidth() : h = GraphicsHeight()
-		SetFont FontBig
-		ShadowText(w / 2, h / 12, "Choose a level", 255, 255, 255, False, 1)
-		; two rows of five cards
-		cw = w / 6 : ch = h / 4
-		gx = (w - cw * 5 - 20 * 4) / 2
-		hover = 0
-		For n = 1 To LEVEL_COUNT
-			col = (n - 1) Mod 5 : row = (n - 1) / 5
-			x = gx + col * (cw + 20) : y = h / 4 + row * (ch + 24)
-			locked = (n > Unlocked)
-			If MouseX() >= x And MouseX() < x + cw And MouseY() >= y And MouseY() < y + ch
-				hover = n
-			EndIf
-			If n = sel
-				Panel(x - 4, y - 4, cw + 8, ch + 8, 60, 110, 210)
-			Else
-				If locked
-					Panel(x, y, cw, ch, 30, 34, 48)
-				Else
-					Panel(x, y, cw, ch)
-				EndIf
-			EndIf
-			SetFont FontBig
-			If locked
-				ShadowText(x + cw / 2, y + 12, "" + n, 110, 115, 130, False, 1)
-				SetFont FontTiny
-				ShadowText(x + cw / 2, y + ch / 2 + 10, "locked", 120, 125, 140, False, 1)
-			Else
-				ShadowText(x + cw / 2, y + 12, "" + n, 255, 255, 255, False, 1)
-				SetFont FontTiny
-				ShadowText(x + cw / 2, y + ch / 2, LevelName(n), 220, 230, 255, False, 1)
-				If BestTime(n) > 0
-					ShadowText(x + cw / 2, y + ch / 2 + FontHeight() + 6, FormatTime(BestTime(n)), 255, 220, 120, False, 1)
-					ShadowText(x + cw / 2, y + ch / 2 + FontHeight() * 2 + 10, "Gems " + BestGems(n), 140, 255, 220, False, 1)
-				EndIf
-			EndIf
-		Next
-		SetFont FontSmall
-		If sel >= 1 And sel <= LEVEL_COUNT And sel <= Unlocked
-			ShadowText(w / 2, h * 0.84, LevelBlurb(sel), 230, 240, 255, False, 1)
-		EndIf
+		chosen = 0 : back = False
+		GuiBegin
+		GuiPanel "levels", 0, 0, 760, 560, "center"
+			GuiLabel "Choose a level", "title"
+			GuiGrid 2
+				For n = 1 To LEVEL_COUNT Step 2
+					For k = n To n + 1
+						If k > Unlocked
+							GuiLabel k + "   locked", "locked"
+						Else
+							If k = nextN Then cls$ = "primary" Else cls$ = ""
+							If Button(k + "   " + LevelName(k), cls) Then chosen = k
+						EndIf
+					Next
+					For k = n To n + 1
+						If k > Unlocked
+							GuiLabel ""
+						ElseIf BestTime(k) > 0
+							GuiLabel "Best " + FormatTime(BestTime(k)) + "      gems " + BestGems(k), "value"
+						Else
+							GuiLabel "Not finished yet", "muted"
+						EndIf
+					Next
+				Next
+			GuiEndGrid
+			GuiLabel "Next: " + LevelBlurb(nextN), "muted"
+			GuiRow
+				If Button("Back") Then back = True
+			GuiEndRow
+		GuiEndPanel
+		If GuiBack() Then back = True
+		GuiEnd
+		MenuKeySounds()
 		DrawFooter("Arrows or mouse to choose, Enter to play, Esc to go back")
 		If AutoFrames = 30 Then Shot("06-levels")
 		EndFrame()
 		If AutoTest And AutoFrames > 35 Then Return auto
-		If KeyHit(KEY_LEFT) Or KeyHit(KEY_A) Then sel = sel - 1 : MenuSfx(SndMove)
-		If KeyHit(KEY_RIGHT) Or KeyHit(KEY_D) Then sel = sel + 1 : MenuSfx(SndMove)
-		If KeyHit(KEY_UP) Or KeyHit(KEY_W) Then sel = sel - 5 : MenuSfx(SndMove)
-		If KeyHit(KEY_DOWN) Or KeyHit(KEY_S) Then sel = sel + 5 : MenuSfx(SndMove)
-		If sel < 1 Then sel = sel + LEVEL_COUNT
-		If sel > LEVEL_COUNT Then sel = sel - LEVEL_COUNT
-		If hover > 0 And (MouseXSpeed() <> 0 Or MouseYSpeed() <> 0) Then sel = hover
-		If MouseHit(1) And hover > 0 And hover <= Unlocked Then MenuSfx(SndClick) : Return hover
-		If (KeyHit(KEY_ENTER) Or KeyHit(KEY_SPACE)) And sel <= Unlocked Then MenuSfx(SndClick) : Return sel
-		If KeyHit(KEY_ESC) Or KeyHit(KEY_BACKSPACE) Or MouseHit(2) Then MenuSfx(SndClick) : Return 0
+		If chosen > 0 Then Return chosen
+		If back Then Return 0
 	Forever
 End Function
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; Settings
-
-Function OnOff$(v)
-	If v Then Return "On"
-	Return "Off"
-End Function
 
 Function QualityName$(q)
 	Select q
@@ -286,75 +265,85 @@ Function QualityName$(q)
 	Return "High"
 End Function
 
-; inGame: opened from the pause menu (the display size cannot change there).
+; inGame: opened from the pause menu (the display size and quality cannot change there).
+; Each control shows a setting and gives back its new value; SaveSettings keeps what changed.
 Function SettingsScreen(inGame = False, auto = False)
-	MenuSel = 1
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	Repeat
-		MenuClear()
-		MenuAdd("Music volume", SetMusicVol + "%")
-		MenuAdd("Sound volume", SetSfxVol + "%")
-		MenuAdd("Mouse turns camera", OnOff(SetMouseLook))
-		MenuAdd("Mouse sensitivity", "" + SetMouseSens)
-		MenuAdd("Invert camera up/down", OnOff(SetInvertCam))
-		MenuAdd("Camera follows the ball", OnOff(SetAutoCam))
-		MenuAdd("Show timer", OnOff(SetShowTimer))
-		MenuAdd("Window size", ResW(SetResolution) + " x " + ResH(SetResolution), Not inGame)
-		MenuAdd("Graphics quality", QualityName(SetQuality), Not inGame)
-		MenuAdd("Controls...")
-		MenuAdd("Reset progress", "", Not inGame)
-		MenuAdd("Back")
-		If inGame
-			RenderWorld
-		Else
-			SceneStep()
-		EndIf
-		w = GraphicsWidth() : h = GraphicsHeight()
-		SetFont FontBig
-		ShadowText(w / 2, h / 16, "Settings", 255, 255, 255, False, 1)
-		MenuDraw(w / 2, h / 16 + FontHeight() + 30, w / 2)
-		If inGame Then DrawFooter("Window size and quality can be changed from the main menu") Else DrawFooter("Left and right change a value. Settings are saved.")
+		MenuBackground(inGame)
+		act = 0
+		sfxWas = SetSfxVol
+		GuiBegin
+		GuiPanel "settings", 0, 0, 660, 350, "center"
+			GuiLabel "Settings", "title"
+			GuiGrid 2
+				GuiLabel "Music volume   " + SetMusicVol + "%"
+				SetMusicVol = GuiSlider("##music", SetMusicVol, 0, 100)
+				GuiLabel "Sound volume   " + SetSfxVol + "%"
+				SetSfxVol = GuiSlider("##sound", SetSfxVol, 0, 100)
+				GuiLabel "Mouse sensitivity   " + Int(SetMouseSens)
+				SetMouseSens = GuiSlider("##mouse", SetMouseSens, 1, 10)
+				; a press moves on to the next size or quality, round and round
+				size$ = "Window size:  " + ResW(SetResolution) + " x " + ResH(SetResolution)
+				quality$ = "Graphics quality:  " + QualityName(SetQuality)
+				If inGame
+					GuiLabel size, "locked"
+					GuiLabel quality, "locked"
+				Else
+					If Button(size + "##size") Then act = 1
+					If Button(quality + "##quality") Then act = 2
+				EndIf
+				SetMouseLook = GuiCheckBox("Mouse turns the camera", SetMouseLook)
+				SetInvertCam = GuiCheckBox("Invert camera up/down", SetInvertCam)
+				SetAutoCam = GuiCheckBox("Camera follows the ball", SetAutoCam)
+				SetShowTimer = GuiCheckBox("Show timer", SetShowTimer)
+			GuiEndGrid
+			GuiRow
+				If Button("Back", "primary") Then act = 5
+				If Button("Controls...") Then act = 3
+				If Not inGame
+					If Button("Reset progress", "danger") Then act = 4
+				EndIf
+			GuiEndRow
+		GuiEndPanel
+		If GuiBack() Then act = 5
+		GuiEnd
+		MenuKeySounds()
+		If SetSfxVol <> sfxWas Then Sfx(SndGem)
+		UpdateMusicVolume()
+		SaveSettings()
+		If inGame Then DrawFooter("Window size and quality can be changed from the main menu") Else DrawFooter("Settings are saved as you change them.")
 		If AutoFrames = 20 Then Shot("07-settings")
 		EndFrame()
 		If AutoTest And AutoFrames > 25
 			If auto Then ControlsScreen(True)
 			Return
 		EndIf
-		c = MenuInput()
-		d = MenuLeftRight
-		If c > 0 And c <> 10 And c <> 11 And c <> 12 Then d = 1
-		If d <> 0
-			Select MenuSel
-				Case 1 : SetMusicVol = Clamp(SetMusicVol + d * 10, 0, 100) : UpdateMusicVolume()
-				Case 2 : SetSfxVol = Clamp(SetSfxVol + d * 10, 0, 100) : Sfx(SndGem)
-				Case 3 : SetMouseLook = 1 - SetMouseLook
-				Case 4 : SetMouseSens = Clamp(SetMouseSens + d, 1, 10)
-				Case 5 : SetInvertCam = 1 - SetInvertCam
-				Case 6 : SetAutoCam = 1 - SetAutoCam
-				Case 7 : SetShowTimer = 1 - SetShowTimer
-				Case 8
-					If Not inGame
-						SetResolution = SetResolution + d
-						If SetResolution < 1 Then SetResolution = RES_COUNT
-						If SetResolution > RES_COUNT Then SetResolution = 1
-						ApplyDisplay()
-						MenuSel = 8
-					EndIf
-				Case 9
-					If Not inGame
-						SetQuality = SetQuality + d
-						If SetQuality < 0 Then SetQuality = 2
-						If SetQuality > 2 Then SetQuality = 0
-						ApplyQuality()
-					EndIf
-			End Select
-			SaveSettings()
-		EndIf
-		If c = 10 Then ControlsScreen(False, inGame)
-		If c = 11 Then If Confirm("Forget all progress and best times?", inGame) Then ResetProgress()
-		If c = 12 Or c = -1 Then SaveSettings() : Return
+		; what a button asked for, now that the GUI's frame is over (a new display, or a screen of its own)
+		Select act
+			Case 1
+				SetResolution = SetResolution Mod RES_COUNT + 1
+				SaveSettings()
+				ApplyDisplay()
+			Case 2
+				SetQuality = (SetQuality + 1) Mod 3
+				SaveSettings()
+				ApplyQuality()
+			Case 3 : ControlsScreen(False, inGame)
+			Case 4 : If Confirm("Forget all progress and best times?", inGame) Then ResetProgress()
+			Case 5 : Return
+		End Select
 	Forever
+End Function
+
+; The 3D picture behind a menu: the game, paused, or the menus' own scene.
+Function MenuBackground(inGame)
+	If inGame
+		RenderWorld
+	Else
+		SceneStep()
+	EndIf
 End Function
 
 ; Re-opens the display at the chosen size: everything graphical is made again.
@@ -383,58 +372,70 @@ Function Max(a, b)
 End Function
 
 Function Confirm(question$, inGame = False)
-	MenuClear()
-	MenuAdd("No")
-	MenuAdd("Yes")
-	MenuSel = 1
 	FlushKeys : FlushMouse
 	Repeat
-		If inGame Then RenderWorld Else SceneStep()
-		SetFont FontBig
-		ShadowText(GraphicsWidth() / 2, GraphicsHeight() / 3, question, 255, 255, 255, False, 1)
-		MenuDraw(GraphicsWidth() / 2, GraphicsHeight() / 2, GraphicsWidth() / 5)
+		MenuBackground(inGame)
+		c = 0
+		GuiBegin
+		GuiPanel "confirm", 0, 0, 600, 140, "center"
+			GuiLabel question, "question"
+			GuiGrid 2
+				If Button("No", "primary") Then c = 1
+				If Button("Yes", "danger") Then c = 2
+			GuiEndGrid
+		GuiEndPanel
+		If GuiBack() Then c = 1
+		GuiEnd
+		MenuKeySounds()
 		EndFrame()
-		c = MenuInput()
 		If c = 2 Then Return True
-		If c = 1 Or c = -1 Then Return False
+		If c = 1 Then Return False
 	Forever
 End Function
 
 Function ControlsScreen(auto = False, inGame = False)
-	MenuSel = 1
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	Repeat
-		MenuClear()
-		For a = 1 To ACT_COUNT
-			MenuAdd(ActionName(a), KeyName(ActionKey(a)))
-		Next
-		MenuAdd("Default keys")
-		MenuAdd("Back")
-		If inGame Then RenderWorld Else SceneStep()
-		w = GraphicsWidth() : h = GraphicsHeight()
-		SetFont FontBig
-		ShadowText(w / 2, h / 16, "Controls", 255, 255, 255, False, 1)
-		MenuDraw(w / 2, h / 16 + FontHeight() + 30, w / 2)
+		MenuBackground(inGame)
+		act = 0
+		GuiBegin
+		GuiPanel "controls", 0, 0, 720, 350, "center"
+			GuiLabel "Controls", "title"
+			GuiGrid 2
+				For a = 1 To ACT_COUNT
+					If Button(ActionName(a) + ":   " + KeyName(ActionKey(a)) + "##key" + a) Then act = a
+				Next
+			GuiEndGrid
+			GuiRow
+				If Button("Back", "primary") Then act = ACT_COUNT + 2
+				If Button("Default keys") Then act = ACT_COUNT + 1
+			GuiEndRow
+		GuiEndPanel
+		If GuiBack() Then act = ACT_COUNT + 2
+		GuiEnd
+		MenuKeySounds()
 		DrawFooter("Enter on an action, then press its new key.  Arrow keys always roll too.  Mouse: turn the camera.  Esc / P: pause")
 		If AutoFrames = 20 Then Shot("08-controls")
 		EndFrame()
 		If auto And AutoFrames > 25 Then Return
-		c = MenuInput()
-		If c >= 1 And c <= ACT_COUNT Then RebindKey(c, inGame)
-		If c = ACT_COUNT + 1 Then DefaultKeys() : SaveSettings()
-		If c = ACT_COUNT + 2 Or c = -1 Then SaveSettings() : Return
+		If act >= 1 And act <= ACT_COUNT Then RebindKey(act, inGame) : SaveSettings()
+		If act = ACT_COUNT + 1 Then DefaultKeys() : SaveSettings()
+		If act = ACT_COUNT + 2 Then SaveSettings() : Return
 	Forever
 End Function
 
+; Waits for the new key of an action. Esc keeps the old one.
 Function RebindKey(a, inGame)
 	FlushKeys
 	Repeat
-		If inGame Then RenderWorld Else SceneStep()
-		MenuDraw(GraphicsWidth() / 2, MenuTop, MenuWidth)
-		SetFont FontBig
-		Panel(GraphicsWidth() / 4, GraphicsHeight() / 2 - 60, GraphicsWidth() / 2, 120, 50, 60, 110)
-		ShadowText(GraphicsWidth() / 2, GraphicsHeight() / 2, "Press a key for: " + ActionName(a), 255, 255, 255, True)
+		MenuBackground(inGame)
+		GuiBegin
+		GuiPanel "rebind", 0, 0, 560, 124, "center"
+			GuiLabel "Press a key for: " + ActionName(a), "question"
+			GuiLabel "Esc keeps " + KeyName(ActionKey(a)), "muted"
+		GuiEndPanel
+		GuiEnd
 		EndFrame()
 		For k = 1 To 237
 			If KeyHit(k)
@@ -523,34 +524,35 @@ End Function
 ; ---------------------------------------------------------------------------------------------------------------
 ; In the game: pause, level complete, game over
 
-; Returns 0 resume, RESULT_RESTART or RESULT_QUIT.
+; Returns 0 resume, 5 back to the checkpoint, RESULT_RESTART or RESULT_QUIT.
 Function PauseMenu()
 	ShowPointer
-	MenuClear()
-	MenuAdd("Resume")
-	MenuAdd("Back to checkpoint")
-	MenuAdd("Restart level")
-	MenuAdd("Settings")
-	MenuAdd("Quit to menu")
-	MenuSel = 1
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	StopLoops()
 	Repeat
 		RenderWorld
 		DrawHud()
-		w = GraphicsWidth() : h = GraphicsHeight()
-		SetFont FontBig
-		ShadowText(w / 2, h / 5, "Paused", 255, 255, 255, False, 1)
-		MenuDraw(w / 2, h / 5 + FontHeight() + 40, w / 3)
+		c = 0
+		GuiBegin
+		GuiPanel "pause", 0, 30, 400, 362, "center"
+			GuiLabel "Paused", "title"
+			If Button("Resume", "primary") Then c = 1
+			If Button("Back to checkpoint") Then c = 2
+			If Button("Restart level") Then c = 3
+			If Button("Settings") Then c = 4
+			If Button("Quit to menu", "danger") Then c = 5
+		GuiEndPanel
+		If GuiBack() Then c = 1
+		GuiEnd
+		MenuKeySounds()
 		EndFrame()
-		c = MenuInput()
 		If KeyHit(KEY_P) Then c = 1
 		Select c
-			Case 1, -1 : Exit
+			Case 1 : Exit
 			Case 2 : FlushKeys : HidePointerIf() : Return 5
 			Case 3 : Return RESULT_RESTART
-			Case 4 : SettingsScreen(True) : MenuClear() : MenuAdd("Resume") : MenuAdd("Back to checkpoint") : MenuAdd("Restart level") : MenuAdd("Settings") : MenuAdd("Quit to menu") : MenuSel = 4
+			Case 4 : SettingsScreen(True)
 			Case 5 : If Confirm("Quit to the menu? This run is lost.", True) Then Return RESULT_QUIT
 		End Select
 	Forever
@@ -570,56 +572,47 @@ End Function
 ; Returns 1 next level, 2 retry, 3 menu.
 Function LevelCompleteScreen(n)
 	ShowPointer
-	MenuClear()
-	If n < LEVEL_COUNT Then MenuAdd("Next level") Else MenuAdd("Continue")
-	MenuAdd("Play again")
-	MenuAdd("Main menu")
-	MenuSel = 1
+	If n < LEVEL_COUNT Then nextText$ = "Next level" Else nextText$ = "Continue"
+	timeClass$ = "value"
+	If BestTime(n) = ResultTime And ResultNewBest Then timeClass = "good"
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	shown# = 0
 	Repeat
 		Ball_FloatUp()
 		RenderWorld
-		w = GraphicsWidth() : h = GraphicsHeight()
-		Panel(w / 4, h / 10, w / 2, h * 0.48, 20, 40, 80)
-		SetFont FontBig
-		ShadowText(w / 2, h / 10 + 20, "Level complete!", 255, 220, 100, False, 1)
-		SetFont FontSmall
-		y = h / 10 + 40 + FontHeight() * 2
-		lh = FontHeight() + 12
 		shown = shown + 1 / 40.0
-		StatLine(w, y, "Time", FormatTime(ResultTime), BestTime(n) = ResultTime And ResultNewBest)
-		StatLine(w, y + lh, "Gems", ResultGems + " / " + ResultGemsTotal, False)
-		StatLine(w, y + lh * 2, "Lives left", "" + ResultLives, False)
-		StatLine(w, y + lh * 3, "Score", "" + Int(ResultScore * ClampF(shown, 0, 1)), False)
-		StatLine(w, y + lh * 4, "Best score", "" + BestScore(n), False)
-		If ResultNewBest
-			SetFont FontMenu
-			If (FrameCount / 20) Mod 2 = 0 Then ShadowText(w / 2, y + lh * 5 + 4, "New best!", 140, 255, 160, False, 1)
-		EndIf
-		MenuDraw(w / 2, h * 0.66, w / 4)
+		c = 0
+		GuiBegin
+		GuiPanel "complete", 0, 50, 560, 318, "top"
+			GuiLabel "Level complete!", "win"
+			GuiGrid 2
+				GuiLabel "Time" : GuiLabel FormatTime(ResultTime), timeClass
+				GuiLabel "Gems" : GuiLabel ResultGems + " / " + ResultGemsTotal, "value"
+				GuiLabel "Lives left" : GuiLabel ResultLives, "value"
+				GuiLabel "Score" : GuiLabel Int(ResultScore * Clamp(shown, 0, 1)), "value"
+				GuiLabel "Best score" : GuiLabel BestScore(n), "value"
+			GuiEndGrid
+			If ResultNewBest And (FrameCount / 20) Mod 2 = 0 Then GuiLabel "New best!", "good" Else GuiLabel ""
+			GuiRow
+				If Button(nextText, "primary") Then c = 1
+				If Button("Play again") Then c = 2
+				If Button("Main menu") Then c = 3
+			GuiEndRow
+		GuiEndPanel
+		If GuiBack() Then c = 3
+		GuiEnd
+		MenuKeySounds()
 		If AutoFrames = 50 Then Shot("12-complete-" + n)
 		EndFrame()
 		If AutoTest And AutoFrames > 55 Then Return 1
-		c = MenuInput()
-		If c >= 1 Then Return c
-		If c = -1 Then Return 3
+		If c > 0 Then Return c
 	Forever
-End Function
-
-Function StatLine(w, y, label$, value$, highlight)
-	ShadowText(w / 2 - 20, y, label, 200, 215, 255, False, 2)
-	If highlight
-		ShadowText(w / 2 + 20, y, value, 140, 255, 160, False, 0)
-	Else
-		ShadowText(w / 2 + 20, y, value, 255, 255, 255, False, 0)
-	EndIf
 End Function
 
 Function Ball_FloatUp()
 	If Ball
-		ForceEntity Ball, 0, GRAVITY * BallMass(BallKind), 0
+		ForceEntity Ball, 0, Gravity * BallMass(BallKind), 0
 		EntityVelocity Ball, (GoalX - EntityX(Ball)) * 2, (GoalY - EntityY(Ball)) * 2, (GoalZ - EntityZ(Ball)) * 2
 		UpdateWorld
 		UpdateSparks(1 / 60.0)
@@ -633,28 +626,28 @@ End Function
 Function GameOverScreen(n)
 	ShowPointer
 	Sfx(SndGameOver)
-	MenuClear()
-	MenuAdd("Try again")
-	MenuAdd("Main menu")
-	MenuSel = 1
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	Repeat
 		UpdateClouds()
 		RenderWorld
-		w = GraphicsWidth() : h = GraphicsHeight()
-		Panel(w / 4, h / 4 - 30, w / 2, 230, 40, 20, 40)
-		SetFont FontTitle
-		ShadowText(w / 2, h / 4, "Game over", 255, 110, 110, False, 1)
-		SetFont FontSmall
-		ShadowText(w / 2, h / 4 + 120, "The ball fell from the sky too many times.", 230, 230, 255, False, 1)
-		MenuDraw(w / 2, h / 2 + 40, w / 4)
+		c = 0
+		GuiBegin
+		GuiPanel "gameover", 0, 0, 560, 196, "center"
+			GuiLabel "Game over", "bad"
+			GuiLabel "The ball fell from the sky too many times.", "muted"
+			GuiRow
+				If Button("Try again", "primary") Then c = 2
+				If Button("Main menu") Then c = 3
+			GuiEndRow
+		GuiEndPanel
+		If GuiBack() Then c = 3
+		GuiEnd
+		MenuKeySounds()
 		If AutoFrames = 30 Then Shot("13-gameover")
 		EndFrame()
 		If AutoTest And AutoFrames > 35 Then Return 3
-		c = MenuInput()
-		If c = 1 Then Return 2
-		If c = 2 Or c = -1 Then Return 3
+		If c > 0 Then Return c
 	Forever
 End Function
 

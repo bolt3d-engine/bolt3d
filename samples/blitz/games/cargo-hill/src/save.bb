@@ -1,6 +1,7 @@
-; save.bb - settings (settings.cfg) and progress (progress.cfg): key=value lines in the game's folder.
-; Read defensively: a missing or garbled file, or a wild value, never stops the game. Nothing is read or written in
-; the self-test or with "nosave".
+; save.bb - settings and progress, kept as Bolt's preferences: SetPref saves a value, PrefInt and PrefFloat read it
+; back, and Bolt writes the file (.prefs in the game's folder; an exported game keeps it in the player's own folder).
+; Read defensively: a missing value takes the default, and a wild one is held in its range. Nothing is read or written
+; in the self-test or with "nosave".
 
 Function WinW(i)
 	Select i
@@ -25,106 +26,52 @@ Function SaveEnabled()
 	Return True
 End Function
 
-Function ClampI(v, lo, hi)
-	If v < lo Then Return lo
-	If v > hi Then Return hi
-	Return v
-End Function
-
-Function ClampF#(v#, lo#, hi#)
-	If v < lo Then Return lo
-	If v > hi Then Return hi
-	Return v
-End Function
-
-; The part of a "key=value" line before and after the "=".
-Function CfgKey$(l$)
-	Local p = Instr(l, "=")
-	If p = 0 Then Return ""
-	Return Lower(Trim(Left(l, p - 1)))
-End Function
-
-Function CfgVal$(l$)
-	Local p = Instr(l, "=")
-	If p = 0 Then Return ""
-	Return Trim(Mid(l, p + 1))
-End Function
-
 Function LoadSettings()
 	If SaveEnabled() = False Then Return
-	If FileType("settings.cfg") <> 1 Then Return
-	Local f = ReadFile("settings.cfg")
-	If f = 0 Then Return
-	Repeat
-		If Eof(f) Then Exit
-		Local l$ = ReadLine(f)
-		Local k$ = CfgKey(l), v$ = CfgVal(l)
-		Select k
-			Case "music" : MusicVol = ClampF(Float(v), 0, 1)
-			Case "sound" : SfxVol = ClampF(Float(v), 0, 1)
-			Case "window" : WinSize = ClampI(Int(v), 0, 3)
-		End Select
-	Forever
-	CloseFile f
+	MusicVol = Clamp(PrefFloat("music", MusicVol), 0, 1)
+	SfxVol = Clamp(PrefFloat("sound", SfxVol), 0, 1)
+	WinSize = Clamp(PrefInt("window", WinSize), 0, 3)
 End Function
 
 Function SaveSettings()
 	If SaveEnabled() = False Then Return
-	Local f = WriteFile("settings.cfg")
-	If f = 0 Then Return
-	WriteLine f, "music=" + MusicVol
-	WriteLine f, "sound=" + SfxVol
-	WriteLine f, "window=" + WinSize
-	CloseFile f
+	SetPref "music", MusicVol
+	SetPref "sound", SfxVol
+	SetPref "window", WinSize
 End Function
 
 Function LoadProgress()
 	If SaveEnabled() = False Then Return
-	If FileType("progress.cfg") <> 1 Then Return
-	Local f = ReadFile("progress.cfg")
-	If f = 0 Then Return
-	Repeat
-		If Eof(f) Then Exit
-		Local l$ = ReadLine(f)
-		Local k$ = CfgKey(l), v$ = CfgVal(l)
-		Select k
-			Case "unlocked" : Unlocked = ClampI(Int(v), 1, LEVEL_COUNT)
-			Case "finished" : GameFinished = ClampI(Int(v), 0, 1)
-			Case "coins" : Coins = ClampI(Int(v), 0, 999999)
-			Case "earned" : TotalCoinsEarned = ClampI(Int(v), 0, 9999999)
-			Case "wheels" : UpWheels = ClampI(Int(v), 0, 3)
-			Case "springs" : UpSprings = ClampI(Int(v), 0, 3)
-			Case "engine" : UpEngine = ClampI(Int(v), 0, 3)
-			Default
-				If Left(k, 5) = "medal" Then n = Int(Mid(k, 6)) : If n >= 1 And n <= LEVEL_COUNT Then BestMedal(n) = ClampI(Int(v), 0, 3)
-				If Left(k, 4) = "time" Then n = Int(Mid(k, 5)) : If n >= 1 And n <= LEVEL_COUNT Then BestTime(n) = ClampF(Float(v), 0, 99999)
-				If Left(k, 5) = "cargo" Then n = Int(Mid(k, 6)) : If n >= 1 And n <= LEVEL_COUNT Then BestCargo(n) = ClampI(Int(v), 0, 12)
-		End Select
-	Forever
-	CloseFile f
-	; no medal, no time
+	Unlocked = Clamp(PrefInt("unlocked", 1), 1, LEVEL_COUNT)
+	GameFinished = Clamp(PrefInt("finished"), 0, 1)
+	Coins = Clamp(PrefInt("coins"), 0, 999999)
+	TotalCoinsEarned = Clamp(PrefInt("earned"), 0, 9999999)
+	UpWheels = Clamp(PrefInt("wheels"), 0, 3)
+	UpSprings = Clamp(PrefInt("springs"), 0, 3)
+	UpEngine = Clamp(PrefInt("engine"), 0, 3)
 	For n = 1 To LEVEL_COUNT
+		BestMedal(n) = Clamp(PrefInt("medal" + n), 0, 3)
+		BestTime(n) = Clamp(PrefFloat("time" + n), 0, 99999)
+		BestCargo(n) = Clamp(PrefInt("cargo" + n), 0, 12)
+		; no medal, no time
 		If BestMedal(n) = 0 Then BestTime(n) = 0 : BestCargo(n) = 0
 	Next
 End Function
 
 Function SaveProgress()
 	If SaveEnabled() = False Then Return
-	Local f = WriteFile("progress.cfg")
-	If f = 0 Then Return
-	WriteLine f, "unlocked=" + Unlocked
-	WriteLine f, "finished=" + GameFinished
-	WriteLine f, "coins=" + Coins
-	WriteLine f, "earned=" + TotalCoinsEarned
-	WriteLine f, "wheels=" + UpWheels
-	WriteLine f, "springs=" + UpSprings
-	WriteLine f, "engine=" + UpEngine
+	SetPref "unlocked", Unlocked
+	SetPref "finished", GameFinished
+	SetPref "coins", Coins
+	SetPref "earned", TotalCoinsEarned
+	SetPref "wheels", UpWheels
+	SetPref "springs", UpSprings
+	SetPref "engine", UpEngine
 	For n = 1 To LEVEL_COUNT
-		WriteLine f, "medal" + n + "=" + BestMedal(n)
-		WriteLine f, "time" + n + "=" + BestTime(n)
-		WriteLine f, "cargo" + n + "=" + BestCargo(n)
+		SetPref "medal" + n, BestMedal(n)
+		SetPref "time" + n, BestTime(n)
+		SetPref "cargo" + n, BestCargo(n)
 	Next
-	CloseFile f
 End Function
 
 Function ResetProgress()

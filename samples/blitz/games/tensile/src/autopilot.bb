@@ -71,19 +71,11 @@ Function AutoFail(why$)
 	gAuto = 0
 End Function
 
-Function AngleDiff#(a#, b#)
-	Local d# = a - b
-	While d > 180 : d = d - 360 : Wend
-	While d < -180 : d = d + 360 : Wend
-	Return d
-End Function
-
 ; Turns toward yaw/pitch at a limited rate; returns True when there.
 Function AutoTurn(ty#, tp#)
-	Local dy# = AngleDiff(ty, gYaw), dp# = tp - gPitch
-	Local mx# = 9
-	inLookDX = -Max(-mx, Min(mx, dy))
-	inLookDY = Max(-mx, Min(mx, dp))
+	Local dy# = AngleDiff(gYaw, ty), dp# = tp - gPitch
+	inLookDX = -Clamp(dy, -9, 9)
+	inLookDY = Clamp(dp, -9, 9)
 	Return Abs(dy) < 1 And Abs(dp) < 1
 End Function
 
@@ -115,7 +107,7 @@ Function AutoInput(dt#)
 			Local tpitch# = 8
 			If gCarry <> Null Then tpitch = -4
 			AutoTurn(ty, tpitch)
-			If Abs(AngleDiff(ty, gYaw)) < 25
+			If Abs(AngleDiff(gYaw, ty)) < 25
 				inMoveZ = 1
 				If d < 1 And cmd = "goto" Then inMoveZ = Max(0.25, d)
 			EndIf

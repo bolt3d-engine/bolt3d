@@ -92,7 +92,7 @@ While Not KeyHit(KEY_ESC)
 		px# = PickedX() : py# = PickedY() : pz# = PickedZ()
 		nx# = PickedNX() : ny# = PickedNY() : nz# = PickedNZ()
 		fraction# = PickedTime()             ; how far along the pick line, from 0 (the camera) to 1 (its far end)
-		distance# = Sqr((px - EntityX(cam)) ^ 2 + (py - EntityY(cam)) ^ 2 + (pz - EntityZ(cam)) ^ 2)
+		distance# = Dist3(px, py, pz, EntityX(cam), EntityY(cam), EntityZ(cam))
 		PositionEntity spotMark, px, py, pz
 		ShowEntity spotMark
 		For i = 0 To COUNT - 1

@@ -1,0 +1,51 @@
+; theme.txt - the look of Dustline's menus (GuiTheme "theme.txt"): the navy frames and the Kenney Future lettering of
+; the sci-fi interface art, as the play screen draws them. Paths are from this file's folder.
+
+font = gui 16
+text-color = #ebf0fa
+color = #222e4e
+hover-color = #2c6ca8
+pressed-color = #1d5a8e
+border-color = #4e68a0
+focus-color = #ffd65a
+fill-color = #ffd65a
+radius = 3
+border = 2
+
+; panels: the cut-corner frame of the interface art, stretched around its 16-pixel corners
+panel.image = media/ui-pack-sci-fi/panel.png 16
+panel.padding = 22
+panel.spacing = 10
+panel.credits.spacing = 5
+
+button.font = media/ui-pack-sci-fi/kenney-future.ttf 20
+button.padding = 10
+button.text-color = #ebf0fa
+; the main choice of a screen in the bright blue of a chosen button
+button.primary.color = #2c6ca8
+button.primary.hover-color = #3a7cba
+button.primary.pressed-color = #1d5a8e
+button.primary.border-color = #96dcff
+button.primary.text-color = #ffffff
+
+slider.color = #121a30
+slider.border-color = #4e68a0
+checkbox.color = #121a30
+progress.color = #283456
+progress.fill-color = #ffaa46
+
+; headings in yellow Kenney Future; hints in grey-blue; the result in green or red
+label.title.font = media/ui-pack-sci-fi/kenney-future.ttf 22
+label.title.text-color = #ffd65a
+label.head.font = media/ui-pack-sci-fi/kenney-future.ttf 17
+label.head.text-color = #ffd65a
+label.won.font = media/ui-pack-sci-fi/kenney-future.ttf 34
+label.won.text-color = #6eeb82
+label.lost.font = media/ui-pack-sci-fi/kenney-future.ttf 34
+label.lost.text-color = #ff645a
+label.muted.font = gui-semibold 14
+label.muted.text-color = #a0acce
+label.small.font = gui 13
+label.good.text-color = #6eeb82
+label.gold.text-color = #ffd65a
+label.warn.text-color = #ffaa50

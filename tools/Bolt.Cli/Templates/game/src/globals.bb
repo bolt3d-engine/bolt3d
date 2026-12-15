@@ -31,16 +31,12 @@ Const KEY_D = 32
 Global State, StateFrame, Frame
 Global AutoTest, AutoTestWon
 
-; Settings (settings.bb saves and loads them).
+; The window sizes the settings offer (settings.bb keeps the choice in the preferences).
 Const SIZE_COUNT = 3
 Dim SizeW(SIZE_COUNT), SizeH(SIZE_COUNT)
 SizeW(1) = 800 : SizeH(1) = 600
 SizeW(2) = 1024 : SizeH(2) = 768
 SizeW(3) = 1280 : SizeH(3) = 720
-Global SetSize = 1, SetFullscreen = 0, SetDifficulty = 2
-Global BestFrames = 0
-
-Global MenuChoice = 1, SettingChoice = 1, PauseChoice = 1
 
 Function GoTo_State(s)
 	State = s
@@ -53,24 +49,7 @@ Function Pressed(key)
 	Return KeyHit(key) > 0
 End Function
 
-Function Clamp(v, lo, hi)
-	If v < lo Then Return lo
-	If v > hi Then Return hi
-	Return v
-End Function
-
 ; Text centred on the screen at height y.
 Function CentreText(y, t$)
 	Text GraphicsWidth() / 2, y, t, True, False
-End Function
-
-; A menu line: the chosen one is marked and brighter.
-Function MenuLine(y, t$, chosen)
-	If chosen
-		Color 255, 220, 90
-		CentreText(y, "> " + t + " <")
-	Else
-		Color 170, 170, 190
-		CentreText(y, t)
-	EndIf
 End Function

@@ -16,7 +16,6 @@ Include "src/screens.bb"
 
 ReadCommandLine()
 InitSettingsTables()
-SaveDir = FindSaveDir()
 If Not AutoTest
 	LoadSettings()
 	LoadProgress()

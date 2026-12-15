@@ -166,7 +166,7 @@ Function SendFigure(i, place, snap)
 End Function
 
 Function StartWalk(i, x#, y#, z#)
-	Local d# = Sqr((x - FkX(i)) * (x - FkX(i)) + (z - FkZ(i)) * (z - FkZ(i)))
+	Local d# = Dist(x, z, FkX(i), FkZ(i))
 	FkX0(i) = FkX(i) : FkY0(i) = FkY(i) : FkZ0(i) = FkZ(i) : FkT(i) = 0
 	FkLen(i) = d / WALK_SPEED
 	; onto or off a train: a few quick hops, for the train is about to go
@@ -197,7 +197,7 @@ Function SyncPeople(snap, steps#)
 			best = -1 : bd = 4.2
 			For i = 0 To FolkCount - 1
 				If FkEnt(i) <> 0 And FkGone(i) = 2
-					d = Sqr((FkX(i) - SlX) * (FkX(i) - SlX) + (FkZ(i) - SlZ) * (FkZ(i) - SlZ))
+					d = Dist(FkX(i), FkZ(i), SlX, SlZ)
 					If d < bd Then bd = d : best = i
 				EndIf
 			Next
@@ -230,13 +230,13 @@ Function SyncPeople(snap, steps#)
 					FkT(i) = FkT(i) + steps / FkLen(i)
 					If FkT(i) < 1
 						t = FkT(i) : walking = 1
-						x = Mix(FkX0(i), SlX, t) : z = Mix(FkZ0(i), SlZ, t)
+						x = Lerp(FkX0(i), SlX, t) : z = Lerp(FkZ0(i), SlZ, t)
 						y = GroundAt(x, z)
 						If FkPlace(i) > PL_TRAIN Or (FkY0(i) > 0.4 And SlY > 0.4)
-							y = Mix(FkY0(i), SlY, t) + 0.14 * Sin(180 * t)
+							y = Lerp(FkY0(i), SlY, t) + 0.14 * Sin(180 * t)
 						Else
-							If Mix(FkY0(i), y, Smooth(0, 0.25, t)) > y Then y = Mix(FkY0(i), y, Smooth(0, 0.25, t))
-							If Mix(y, SlY, Smooth(0.75, 1, t)) > y Then y = Mix(y, SlY, Smooth(0.75, 1, t))
+							If Lerp(FkY0(i), y, SmoothStep(0, 0.25, t)) > y Then y = Lerp(FkY0(i), y, SmoothStep(0, 0.25, t))
+							If Lerp(y, SlY, SmoothStep(0.75, 1, t)) > y Then y = Lerp(y, SlY, SmoothStep(0.75, 1, t))
 						EndIf
 						If Abs(SlX - FkX0(i)) + Abs(SlZ - FkZ0(i)) > 0.02 Then yaw = ATan2(-(SlX - FkX0(i)), SlZ - FkZ0(i))
 					EndIf

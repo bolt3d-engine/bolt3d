@@ -10,7 +10,7 @@ Run it from its own folder (the examples pane does). `samples/blitz/games/cargo-
 - Left or A: brake, then reverse; in the air, lower the nose.
 - Up or W: boost.
 - R: restart the level. Esc or P: pause.
-- Menus: the arrows choose, Enter selects, Esc goes back.
+- Menus: Up and Down choose, Enter selects, Esc goes back; Left and Right move a volume slider. The mouse works too.
 
 ## Commands to read about
 
@@ -18,6 +18,8 @@ Run it from its own folder (the examples pane does). `samples/blitz/games/cargo-
 - [CreateBodySpring](command:CreateBodySpring): the suspension. [CreateBodyWeld](command:CreateBodyWeld): the cab and tail board.
 - [CreateLineBody](command:CreateLineBody): the ground. [BodyFriction](command:BodyFriction): the tyres' grip.
 - [ForceBody](command:ForceBody): the engine. [DrawBody](command:DrawBody) and [UpdateBodies](command:UpdateBodies): each frame.
+- [GuiPanel](command:GuiPanel), [GuiButton](command:GuiButton), [GuiGrid](command:GuiGrid) and [GuiTheme](command:GuiTheme): the menus, in the game's own look (`theme.txt`).
+- [SetPref](command:SetPref) and [PrefInt](command:PrefInt): the settings and progress. [Tweak](command:Tweak): the cart's numbers, to tune. Press F1 in the game to change them in a panel while it runs.
 
 ## Media
 

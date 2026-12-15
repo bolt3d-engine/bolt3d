@@ -143,7 +143,7 @@ Function StepFlying(steps#)
 			If t >= 1
 				FreeEntity FlEnt(i) : FlEnt(i) = 0
 			Else
-				PositionEntity FlEnt(i), Mix(FlX0(i), FlX1(i), t), Mix(FlY0(i), FlY1(i), t) + 0.45 * Sin(180 * t), Mix(FlZ0(i), FlZ1(i), t)
+				PositionEntity FlEnt(i), Lerp(FlX0(i), FlX1(i), t), Lerp(FlY0(i), FlY1(i), t) + 0.45 * Sin(180 * t), Lerp(FlZ0(i), FlZ1(i), t)
 				RotateEntity FlEnt(i), 0, t * 180, 0
 			EndIf
 		EndIf
@@ -425,8 +425,7 @@ Function SyncStates(steps#)
 					EndIf
 				Case B_DOME
 					n = left[st]
-					If n > DOME_HOUSING Then n = DOME_HOUSING
-					If n < 0 Then n = 0
+					n = Clamp(n, 0, DOME_HOUSING)
 					left[st] = left[st] - n
 					For i = 0 To DOME_HOUSING - 1
 						If i < n Then SetLamp BBed(b, i), 255, 214, 110, 1 Else SetLamp BBed(b, i), 62, 66, 84, 0
@@ -598,8 +597,7 @@ Global RpX#, RpZ#
 ; The point s tiles along extractor b's road.
 Function RoadPoint(b, s#)
 	Local i, t#
-	If s < 0 Then s = 0
-	If s > RvLen(b) - 1 Then s = RvLen(b) - 1
+	s = Clamp(s, 0, RvLen(b) - 1)
 	i = Floor(s)
 	If i > RvLen(b) - 2 Then i = RvLen(b) - 2
 	t = s - i
@@ -617,12 +615,11 @@ Function SyncRover(b, p#, state)
 	If rate < 1 Then rate = 1
 	; driving time: 34 ticks a tile, at most four tenths of the unit each way
 	drive = (RvLen(b) - 1) * 34.0 * rate / DAY_TICKS
-	If drive > 0.4 Then drive = 0.4
-	If drive < 0.02 Then drive = 0.02
+	drive = Clamp(drive, 0.02, 0.4)
 	If p >= 1 - drive
-		s = Mix(s0, s1, (p - 1 + drive) / drive) : loaded = 1
+		s = Lerp(s0, s1, (p - 1 + drive) / drive) : loaded = 1
 	ElseIf p < drive And state = EX_WORKING
-		s = Mix(s1, s0, p / drive) : back = 1
+		s = Lerp(s1, s0, p / drive) : back = 1
 	Else
 		s = s0
 	EndIf

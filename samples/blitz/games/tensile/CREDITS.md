@@ -3,7 +3,8 @@
 **TENSILE** is a game by Sviatoslav Kolesnyk, made with Bolt3D. The code, the levels and every texture and model
 (drawn by the program itself) are part of this repository. The audio below comes from OpenGameArt.org; the same
 credits are shown in the game (Credits in the main menu, and after the ending), from `credits.txt`.
-Fonts are the system's own (Helvetica Neue on macOS, Segoe UI on Windows); none is shipped.
+Fonts are the system's own (Helvetica Neue on macOS, Segoe UI on Windows) and, in the menus, Inter, the font of Bolt's
+GUI (built into Bolt, which carries its licence); none is shipped with the game.
 
 ## Audio
 

@@ -1,0 +1,58 @@
+; theme.txt - Cargo Hill's look for Bolt's GUI (GuiTheme "theme.txt" in ui.bb): dark navy panels with an amber
+; edge, as the game's own panels are drawn, and amber for the main choice and the focus. Keys not set here keep the
+; dark theme's values.
+
+font = gui 17
+text-color = #dce2ec
+color = #2c384e
+hover-color = #3a4a66
+pressed-color = #1e2636
+border-color = #505a6e
+focus-color = #ffaa3c
+fill-color = #ffaa3c
+radius = 3
+
+panel.color = #1a202ef4
+panel.border-color = #ffaa3c
+panel.border = 2
+panel.radius = 4
+panel.padding = 26
+panel.spacing = 12
+
+button.font = gui-semibold 21
+button.padding = 9
+button.primary.color = #ffaa3c
+button.primary.hover-color = #ffb954
+button.primary.pressed-color = #e08f2a
+button.primary.text-color = #281808
+button.danger.color = #a4433a
+button.danger.hover-color = #b54d43
+button.danger.pressed-color = #8a3831
+button.danger.text-color = #fff0e8
+; a level not yet unlocked
+button.locked.color = #22262e
+button.locked.hover-color = #22262e
+button.locked.pressed-color = #22262e
+button.locked.text-color = #7c8290
+
+slider.color = #3a4658
+; the settings' rows, and the level select's cards
+grid.form.spacing = 16
+grid.cards.spacing = 18
+textfield.fill-color = #ffaa3c80
+
+; screen headings, a line under them, hints, and the colours of good and bad news
+label.title.font = gui-semibold 40
+label.title.text-color = #ffc85a
+label.bad.font = gui-semibold 40
+label.bad.text-color = #f0645a
+label.heading.font = gui-semibold 25
+label.heading.text-color = #fff0c8
+label.muted.font = gui 15
+label.muted.text-color = #a8b4c8
+label.note.text-color = #ffebaa
+label.coin.font = gui-semibold 21
+label.coin.text-color = #ffdc5a
+label.lack.text-color = #f0645a
+label.good.font = gui-semibold 19
+label.good.text-color = #78e682

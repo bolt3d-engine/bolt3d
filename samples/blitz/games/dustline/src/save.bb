@@ -1,10 +1,10 @@
-; save.bb - settings and the best result, kept in two small text files in the game's folder.
-; settings.cfg: sound=0.8, music=0.7, window=3, shadows=1, one per line. best.sav: days=24 (0 = never won).
-; A missing or damaged file gives the defaults; it never stops the game. The file name is passed in so
-; the checks use their own files.
+; save.bb - the settings and the best result, kept as Bolt's preferences (the file .prefs beside the game; in an
+; exported game, the player's save folder). Bolt reads and writes the file: the game only says what to keep.
+; Keys: sound, music (0..1), window (0..4), shadows (0/1), best days (0 = never won). A missing or odd value gives
+; the default; it never stops the game.
 
 Const WINDOW_COUNT = 5
-Global SoundVol# = 0.8, MusicVol# = 0.7     ; 0.0 .. 1.0 in steps of 0.1 (Task 11's sounds use them)
+Global SoundVol# = 0.8, MusicVol# = 0.7     ; 0.0 .. 1.0
 Global WindowSize = 3                       ; index 0..4 into the list below, so 3 = 1280 x 720
 Global ShadowsOn = 1                        ; 0 = no shadows, for slower computers
 Global BestDays = 0                         ; fewest days to win, 0 = not won yet
@@ -34,111 +34,47 @@ Function DefaultSettings()
 	SoundVol = 0.8 : MusicVol = 0.7 : WindowSize = 3 : ShadowsOn = 1
 End Function
 
-; 1 if s is a plain number: digits with at most one dot, at least one digit.
-Function IsNumberText%(s$)
-	Local i, c, dots = 0, digits = 0
-	For i = 1 To Len(s)
-		c = Asc(Mid(s, i, 1))
-		If c = 46
-			dots = dots + 1
-		ElseIf c >= 48 And c <= 57
-			digits = digits + 1
-		Else
-			Return 0
-		EndIf
-	Next
-	Return dots <= 1 And digits > 0
+; Brings settings from an old or hand-edited preferences file into range: volumes between 0 and 1, an unknown window
+; size back to 1280 x 720, shadows on or off.
+Function CleanSettings()
+	SoundVol = Clamp(SoundVol, 0, 1)
+	MusicVol = Clamp(MusicVol, 0, 1)
+	If WindowSize < 0 Or WindowSize >= WINDOW_COUNT Then WindowSize = 3
+	ShadowsOn = (ShadowsOn <> 0)
+	If BestDays < 0 Then BestDays = 0
 End Function
 
-; Text such as "-5" or "x": 0 when it is not a number. Used for the whole-number settings.
-Function IsWholeText%(s$)
-	Local i, c
-	If Len(s) = 0 Then Return 0
-	For i = 1 To Len(s)
-		c = Asc(Mid(s, i, 1))
-		If c < 48 Or c > 57 Then Return 0
-	Next
-	Return 1
+; The settings and the best result as the last run left them, or the defaults.
+Function LoadSettings()
+	SoundVol = PrefFloat("sound", 0.8)
+	MusicVol = PrefFloat("music", 0.7)
+	WindowSize = PrefInt("window", 3)
+	ShadowsOn = PrefInt("shadows", 1)
+	BestDays = PrefInt("best days", 0)
+	CleanSettings()
 End Function
 
-; A volume rounded to a tenth (Int rounds), kept between 0 and 1.
-Function RoundVolume#(v#)
-	If v < 0 Then v = 0
-	If v > 1 Then v = 1
-	Return Int(v * 10) / 10.0
+; Bolt writes the file on the next Flip, and only when a value changed.
+Function SaveSettings()
+	SetPref "sound", SoundVol
+	SetPref "music", MusicVol
+	SetPref "window", WindowSize
+	SetPref "shadows", ShadowsOn
 End Function
 
-; 0.7 -> "0.7" (always one decimal, whatever the float holds).
-Function VolumeText$(v#)
-	Local t = Int(RoundVolume(v) * 10)
-	Return (t / 10) + "." + (t Mod 10)
+Function SaveBest()
+	SetPref "best days", BestDays
 End Function
 
-; Starts from the defaults and reads what the file has. Unknown or damaged lines are ignored.
-Function LoadSettingsFrom(file$)
-	DefaultSettings()
-	If FileType(file) <> 1 Then Return
-	Local f = ReadFile(file)
-	If f = 0 Then Return
-	Local ln$, eq, k$, v$
-	While Not Eof(f)
-		ln = Trim(ReadLine(f))
-		eq = Instr(ln, "=")
-		If eq > 1
-			k = Lower(Trim(Left(ln, eq - 1))) : v = Trim(Mid(ln, eq + 1))
-			Select k
-				Case "sound" : If IsNumberText(v) Then SoundVol = RoundVolume(Float(v))
-				Case "music" : If IsNumberText(v) Then MusicVol = RoundVolume(Float(v))
-				Case "shadows" : If v = "0" Or v = "1" Then ShadowsOn = Int(v)
-				Case "window"
-					If IsWholeText(v) And Len(v) < 4
-						If Int(v) < WINDOW_COUNT Then WindowSize = Int(v)
-					EndIf
-			End Select
-		EndIf
-	Wend
-	CloseFile f
+; "80%" for 0.8.
+Function PercentText$(v#)
+	Return Int(v * 100) + "%"
 End Function
 
-Function SaveSettingsTo(file$)
-	Local f = WriteFile(file)
-	If f = 0 Then Return
-	WriteLine f, "sound=" + VolumeText(SoundVol)
-	WriteLine f, "music=" + VolumeText(MusicVol)
-	WriteLine f, "window=" + WindowSize
-	WriteLine f, "shadows=" + ShadowsOn
-	CloseFile f
+; The next window size for the settings button: one larger, and round to the smallest after the largest.
+Function NextWindowSize%(i)
+	Return (i + 1) Mod WINDOW_COUNT
 End Function
-
-Function LoadBestFrom(file$)
-	BestDays = 0
-	If FileType(file) <> 1 Then Return
-	Local f = ReadFile(file)
-	If f = 0 Then Return
-	Local ln$, eq, v$
-	While Not Eof(f)
-		ln = Trim(ReadLine(f))
-		eq = Instr(ln, "=")
-		If eq > 1
-			v = Trim(Mid(ln, eq + 1))
-			If Lower(Trim(Left(ln, eq - 1))) = "days" And IsWholeText(v) And Len(v) < 6 Then BestDays = Int(v)
-		EndIf
-	Wend
-	CloseFile f
-End Function
-
-Function SaveBestTo(file$)
-	Local f = WriteFile(file)
-	If f = 0 Then Return
-	WriteLine f, "days=" + BestDays
-	CloseFile f
-End Function
-
-; The files the game itself uses.
-Function LoadSettings() : LoadSettingsFrom "settings.cfg" : End Function
-Function SaveSettings() : SaveSettingsTo "settings.cfg" : End Function
-Function LoadBest() : LoadBestFrom "best.sav" : End Function
-Function SaveBest() : SaveBestTo "best.sav" : End Function
 
 ; A win on this day: 1 and the new best if it is the fastest so far, else 0.
 Function NoteWin%(days)

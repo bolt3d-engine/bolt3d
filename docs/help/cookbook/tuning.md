@@ -54,6 +54,8 @@ done
 
 Have the test mode `Print` what matters ("level done at frame 1210"), or read the `watches` of `bolt run --json`.
 
+The games [Nimbus Roll](example:games/nimbus-roll/main.bb), [TENSILE](example:games/tensile/main.bb), [Cargo Hill](example:games/cargo-hill/main.bb), [Emberwall](example:games/emberwall/main.bb) and [Dustline](example:games/dustline/main.bb) have their numbers as tweaks with a test mode (`autotest`, `balance`) that tells what a changed value does; each README's "Tuning" section has the commands.
+
 ## Things to know
 
 - `bolt check main.bb --tweaks` lists every tweak with its default, range and line, so you know what there is to change.

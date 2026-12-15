@@ -267,15 +267,15 @@ public sealed class CliTests : IDisposable
         Assert.Contains("autotest: playing\n", auto.Out);
         Assert.Matches(@"won at frame \d+\n", auto.Out);
         Assert.DoesNotContain("ended after frame", auto.Err);
-        Assert.False(File.Exists(Path.Combine(game, "settings.txt")), "the autotest wrote settings.txt");
+        Assert.False(File.Exists(Path.Combine(game, ".prefs")), "the autotest wrote .prefs");
 
-        // tests/menu.txt: into Settings, Difficulty one step easier (saved), back, Play, then pause.
-        var menus = Bolt("", "run", Path.Combine(game, "main.bb"), "--headless", "--mute", "--fixed-time", "--frames", "200",
-            "--shot", "190", "--input", Path.Combine(game, "tests", "menu.txt"), "--timeout", "60");
+        // tests/menu.txt: into Settings, Difficulty one step (saved as a preference), back, Play, pause, resume, pause, menu.
+        var menus = Bolt("", "run", Path.Combine(game, "main.bb"), "--headless", "--mute", "--fixed-time", "--frames", "300",
+            "--shot", "210", "--input", Path.Combine(game, "tests", "menu.txt"), "--timeout", "60");
         Assert.True(menus.Exit == 0, $"exit {menus.Exit}\n{menus.Out}\n{menus.Err}");
-        Assert.Contains("difficulty=1", File.ReadAllText(Path.Combine(game, "settings.txt")));
-        Assert.Contains("ended after frame 200", menus.Err);
-        Assert.True(File.Exists(Path.Combine(game, "frame-000190.png")));
+        Assert.Contains("difficulty = 3", File.ReadAllText(Path.Combine(game, ".prefs")));
+        Assert.Contains("ended after frame 300", menus.Err);
+        Assert.True(File.Exists(Path.Combine(game, "frame-000210.png")));
     }
 
     /// <summary>tools/AgentEval/check.py on a game made by bolt new game, with a task written here: everything passes, and a

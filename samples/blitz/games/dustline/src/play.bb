@@ -124,8 +124,7 @@ Function PanelInput(click)
 		If b = 1 Then PanelTake = PanelTake - 1
 		If b = 2 Then PanelTake = PanelTake + 1
 	EndIf
-	If PanelTake > m Then PanelTake = m
-	If PanelTake < 0 Then PanelTake = 0
+	PanelTake = Clamp(PanelTake, 0, m)
 	If enter Or (click And b = 3) Then ConfirmTake()
 End Function
 
@@ -271,6 +270,7 @@ End Function
 
 Function PlayTicks()
 	Local i
+	ReadEconomyTweaks()
 	For i = 1 To Speed : SimTick() : AudioWatch() : Next
 	If WaitingForPanel And PanelWasUp = 0 Then PanelTake = PanelMax() : PanelWasUp = 1
 End Function

@@ -37,9 +37,7 @@ End Function
 ; How much of the patch colour a place has, 0..1, with soft edges.
 Function PatchAt#(x#, z#)
 	Local k# = (Noise(x, z, 8, 5) * 0.75 + Noise(x, z, 2.7, 6) * 0.25 - 0.42) * 4
-	If k < 0 Then k = 0
-	If k > 1 Then k = 1
-	Return k * 0.85
+	Return Clamp(k, 0, 1) * 0.85
 End Function
 
 ; A number 0..1 for a place, always the same.

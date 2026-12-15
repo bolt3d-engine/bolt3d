@@ -20,9 +20,10 @@ From the repository root:
 dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb --release
 ```
 
-`--release` runs faster; the game also runs without it. Progress is saved in `samples/blitz/games/emberwall/save.dat` after every
-battle and before each one, and the settings in `samples/blitz/games/emberwall/settings.cfg` (both are created when needed and are
-not part of the repository). Delete `save.dat` to start the campaign from nothing.
+`--release` runs faster; the game also runs without it. Progress is saved in `samples/blitz/games/emberwall/save.dat`
+after every battle and before each one, and the settings are Bolt's preferences, in `samples/blitz/games/emberwall/.prefs`
+(both are created when needed and are not part of the repository). Delete `save.dat` to start the campaign from
+nothing.
 
 ## Controls
 
@@ -34,9 +35,11 @@ not part of the repository). Delete `save.dat` to start the campaign from nothin
 | Esc or P | Pause (resume, settings, restart the level, quit to the menu) |
 | Enter | Start the battle (in the shop); New Game (in the menu, with no save) |
 
-The menus use the mouse. Settings: music and sound volume, swapped mouse buttons, screen shake, damage numbers,
-health bars, and the window size (1280 x 720, 1600 x 900 or 1920 x 1080, used from the next start). Alt+Enter
-(Option+Return on a Mac) switches to the full screen and back.
+The menus and the shop are Bolt's GUI (`Gui...` commands): the mouse works, and so do the keys, Up and Down or Tab to
+move between the buttons, Enter or Space to press, Esc to go back. Their look, dark wood and brass like the game's own
+panels, is the theme file `theme.txt`. Settings: music and sound volume, swapped mouse buttons, screen shake, damage
+numbers, health bars, and the window size (1280 x 720, 1600 x 900 or 1920 x 1080, used from the next start).
+Alt+Enter (Option+Return on a Mac) switches to the full screen and back.
 
 ## What is in it
 
@@ -87,34 +90,45 @@ Words after `--` (none are needed to play):
 
 | Words | What they do |
 |---|---|
-| `cheats` | In battle: F1 wins the level, F2 gives 500 gold, F3 a mage level, F4 god mode (the wall takes no damage) |
+| `cheats` | In battle: F2 gives 500 gold, F3 a mage level, F4 god mode (the wall takes no damage), F5 wins the level. F1 is Bolt's tweaks panel |
 | `level N` | Skips the intro and menus and starts level N with what a player would have by then |
 | `ai` | The mage casts by himself (with `level N`, the game ends after the level and prints the result) |
 | `nodef` | No defenders on the wall |
-| `autotest` | Plays the whole game by itself, fast, in god mode: menus, settings, credits, all ten levels, the ending; then ends. It writes `save.dat` and `settings.cfg` as a normal game does |
+| `autotest` | Plays the whole game by itself, fast, in god mode: menus, settings, credits, all ten levels, the ending; then ends. It writes `save.dat` as a normal game does |
 | `balance` | Like `autotest`, but the wall can fall: prints how much of the wall and gate is left after each level |
 | `quick` | With `autotest`: after level 1, straight on to level 10 (the boss) and the ending |
 | `seed N` | Fixed random numbers: two runs with the same seed play the same battles (for comparing runs, such as an exported app with `bolt run`) |
 | `shots` | Saves pictures of the screens into `shots/` (BMP) as it plays |
 
 For example `dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb --release -- level 10 cheats`.
+
+**Tuning.** The numbers a designer would change are tweaks (`Tweak`, `TweakInt`): the mage's mana and its refilling
+(`mage/...`), each spell's cost (`spell/...`), the enemies' speed (`enemy/speed`), how many more and how much tougher
+each level's enemies are (`level/more-enemies`, `level/tougher-enemies`), the king's reward (`level/reward...`) and
+the gravity (`world/gravity`). `bolt check main.bb --tweaks` lists them; `bolt run main.bb --tweak enemy/speed=1.3`
+tries a value for one run, and a `tweaks.cfg` beside the program keeps it; F1 opens the tweaks panel. Runs of
+`bolt run main.bb --fixed-time --tweak ... -- balance seed 7` with different values compare exactly.
 The smoke test `EmberwallTests` in `tests/Bolt.Blitz.SmokeTests` runs `autotest quick` on a copy of this folder
 (on macOS: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests Emberwall`).
 
 ## Files
 
 - `main.bb`: the start, the main loop, the test switches.
-- `src/core.bb`: settings, sound and music, fonts, buttons, panels and the other drawing helpers.
+- `src/core.bb`: settings (Bolt's preferences), sound and music, fonts, the GUI's look and buttons, panels and the
+  other drawing helpers.
+- `theme.txt`: the look of the menus (Bolt's GUI theme file).
 - `src/progress.bb`: the campaign's state, prices, the save file, the levels' texts.
 - `src/models.bb`: every figure, built from Blitz3D's primitives; textures painted when there is no file.
 - `src/world.bb`: the field, the wall, the towers, the town, the light of each level.
 - `src/battle.bb`: enemies, ladders, spells, stones, defenders, the Witch King, particles and the battle's display.
-- `src/screens.bb`: the intro, menus, settings, credits, shop, pause, victory, defeat and ending.
+- `src/screens.bb`: the intro, menus, settings, credits, shop, pause, victory, defeat and ending. The menus are Bolt's
+  GUI; the shop's cards are drawn by the game and their buttons are the GUI's, laid over them.
 - `media/`: music, sounds, the title font and textures from OpenGameArt.org, credited in
   [`CREDITS.md`](CREDITS.md) (and shown in the game's credits, from `credits.txt`).
 
 The models are made in the program from cubes, spheres, cylinders and cones; the particle glows, the puffs of smoke
-and the scorch marks are painted by the program too. The body text uses an installed system font (Georgia).
+and the scorch marks are painted by the program too. The body text and the menus use an installed system font
+(Georgia).
 
 ## Licences
 

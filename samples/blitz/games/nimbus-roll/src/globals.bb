@@ -21,7 +21,6 @@ Const HSTEP# = 0.5          ; one height step
 Const SLAB# = 1.2          ; thickness of the floating floor
 Const WALL_H# = 1.6        ; height of a maze wall above its floor
 Const BALL_R# = 0.4        ; the ball's radius
-Const GRAVITY# = 20.0
 
 ; Ball kinds
 Const BALL_NORMAL = 0, BALL_LIGHT = 1, BALL_HEAVY = 2
@@ -45,7 +44,7 @@ Global FontTitle, FontBig, FontMenu, FontSmall, FontTiny
 
 ; Settings (saved)
 Global SetMusicVol = 70, SetSfxVol = 80           ; 0..100
-Global SetMouseSens = 5                           ; 1..10
+Global SetMouseSens# = 5                          ; 1..10
 Global SetInvertCam = 0, SetAutoCam = 1, SetMouseLook = 1
 Global SetResolution = 3                          ; index into the mode list
 Global SetQuality = 2                             ; 0 low, 1 medium, 2 high
@@ -60,9 +59,6 @@ Dim BestTime#(LEVEL_COUNT)                        ; 0 = never finished
 Dim BestScore(LEVEL_COUNT)
 Dim BestGems(LEVEL_COUNT)
 Global GameFinished = 0
-
-; Save files
-Global SaveDir$ = ""
 
 ; Level names (filled when the level list is read)
 Dim LevelName$(LEVEL_COUNT)

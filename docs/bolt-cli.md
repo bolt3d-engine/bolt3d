@@ -332,10 +332,11 @@ and collect coins against the clock) inside everything a finished game needs, in
 | | |
 |---|---|
 | `main.bb` | One state machine: logo, loading (a progress bar, one step per frame), menu, settings, credits, play, pause, won, lost. |
-| `src/*.bb` | `globals.bb`, `settings.bb` (saved to `settings.txt`, read back defensively), `world.bb` (built from code, no media), `screens.bb`. |
+| `src/*.bb` | `globals.bb`, `settings.bb` (settings and best time as preferences, in `.prefs`), `world.bb` (built from code, no media; a few tweaks and the maths helpers), `screens.bb` (the menus, settings, pause and HUD in the GUI commands). |
+| `theme.txt` | The look of the menus, loaded with `GuiTheme`: the dark theme with a navy ground and a gold accent. |
 | `-- autotest` | A bot plays: it prints `coin taken at frame N` and `won at frame N` and ends with exit code 0, or 3 when it loses (`ExitCode`). |
 | `tests/menu.txt` | A script for `--input` that walks through the menus and changes a setting. |
-| `README.md`, `CREDITS.md`, `AGENTS.md`, `.gitignore` | How to run and check it; the credits table; notes for coding agents; the settings file and shots for git to leave out. |
+| `README.md`, `CREDITS.md`, `AGENTS.md`, `.gitignore` | How to run and check it; the credits table; notes for coding agents; `.prefs` and shots for git to leave out. |
 | `.claude/skills/bolt3d/SKILL.md` | The agent skill (below). |
 
 The title is made from the folder's name (`star-hopper` → "Star Hopper") unless `--title` gives it. A folder with files
@@ -419,7 +420,8 @@ Everything in the program's folder and below, except `.bb` files, hidden files (
 files and their size are always shown.
 
 - Files that look private or like your own saves are named in a warning, and so are files git ignores: names such as
-  `save*`, `*.sav`, `progress*`, `settings*`, `*score*`, `*.key` and `*.pem`. They are packed unless `exclude` names them.
+  `save*`, `*.sav`, `progress*`, `settings*`, `*score*`, `*.key` and `*.pem`. They are packed unless `exclude` names them. `.prefs` (Bolt's preferences) is a hidden file, so it is never packed; an
+  exported game starts with no saved settings and keeps them in the player's save folder.
 - Links are packed only if they lead to somewhere inside the folder; others are named in a warning and left out.
 - Above 1 GB or 20,000 files the export stops, unless `--allow-large` is given. It refuses a home folder, a folder
   above it, and the root of a disk.
@@ -439,7 +441,7 @@ checks it, and an unknown or wrong entry stops the export and is named (exit cod
   "name": "Cargo Hill",
   "version": "1.0",
   "icon": "icon.png",
-  "exclude": ["shots", "progress.cfg", "settings.cfg"],
+  "exclude": ["shots"],
   "compat3d": true,
   "pixelLighting": false,
   "fullscreen": "program",

@@ -4,16 +4,13 @@ Const LEVEL_COUNT = 8
 
 Const KEY_ESC = 1, KEY_ENTER = 28, KEY_SPACE = 57, KEY_R = 19, KEY_P = 25, KEY_F12 = 88
 Const KEY_UP = 200, KEY_DOWN = 208, KEY_LEFT = 203, KEY_RIGHT = 205
-Const KEY_W = 17, KEY_A = 30, KEY_S = 31, KEY_D = 32, KEY_NUMENTER = 156, KEY_BACK = 14
+Const KEY_W = 17, KEY_A = 30, KEY_S = 31, KEY_D = 32, KEY_NUMENTER = 156, KEY_BACK = 14, KEY_TAB = 15
 
 ; results of playing a level
 Const RESULT_NONE = 0, RESULT_DELIVERED = 1, RESULT_FAILED = 2
 
 ; cargo kinds
 Const CARGO_CRATE = 1, CARGO_BARREL = 2, CARGO_GLASS = 3
-
-; what a level's piece of terrain is
-Const GRAVITY# = 720.0
 
 ; ---- the window ----
 Global GW = 1280, GH = 720

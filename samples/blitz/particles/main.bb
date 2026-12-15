@@ -97,8 +97,7 @@ While Not KeyHit(KEY_ESC)
 	If KeyHit(KEY_B) Then glow = Not glow
 	If KeyDown(KEY_UP) Then rate = rate + 2
 	If KeyDown(KEY_DOWN) Then rate = rate - 2
-	If rate < 0 Then rate = 0
-	If rate > 400 Then rate = 400
+	rate = Clamp(rate, 0, 400)
 	If KeyDown(KEY_LEFT) Then TurnEntity centre, 0, 60 * dt, 0
 	If KeyDown(KEY_RIGHT) Then TurnEntity centre, 0, -60 * dt, 0
 	If KeyHit(57)

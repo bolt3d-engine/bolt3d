@@ -6,6 +6,9 @@
 ;                                       Space: free flight (mouse to look, W A S D to move, Q and E down and up,
 ;                                       Shift faster); Space again: back to the tour where it was. Esc ends.
 ;   bolt run main.bb --mute           the same without sound
+;   bolt run main.bb --tweak fly/speed=12 --tweak sound/surf=0.4
+;                                     free flight's speed and the sound's mix are tweaks (fly/..., sound/...):
+;                                       bolt check main.bb --tweaks lists them; tweaks.cfg beside this file keeps them
 ;   bolt run main.bb -- still         the island's clock stands still: no water, flame or plant moves, only the
 ;                                       camera and the story (the bat, the shards: on the tour's time) (the tests' pictures)
 ;   bolt run main.bb -- small         in a 640 x 360 window instead of 1280 x 720
@@ -95,6 +98,8 @@ Global lastCamY#             ; the camera's height in the frame before: is it go
 Global flyFocus#             ; the depth of field easing out in free flight
 Global flying                ; free flight
 Global flyPitch#, flyYaw#
+Global splash                ; the loading card is shown while the island is built (Splash)
+Global soundsMade            ; MakeSounds has run (behind the loading card, in a plain run)
 
 words$=Lower(CommandLine())
 If Instr(words,"small") Then Graphics3D 640,360,0,2 Else Graphics3D 1280,720,0,2
@@ -104,11 +109,16 @@ AppTitle "Bolt: the island"
 sweep=(Instr(words,"sweep")>0)
 shots=(Instr(words,"shots")>0)
 still=(Instr(words,"still")>0 Or sweep Or shots)
+; the loading card, in a plain run only: the test modes count their frames from the first, so they build unseen
+splash=(Instr(words,"still")+Instr(words,"path")+sweep+shots+Instr(words,"bench")=0)
+Splash "",0
 MakeIsland still
 camera=CreateCamera()
 CameraRange camera,0.1,1300
+Splash "Plotting the tour",0.9
 MakeTour
 MakeEffects camera,still
+If splash Then Splash "Tuning the sounds",0.95 : MakeSounds : Splash "",1 : splash=False
 Flip      ; building drew into textures (the water's cube maps): the first frame shown starts clean
 
 If Instr(words,"path")
@@ -132,8 +142,8 @@ If sweep
 			CaveAxis ring+0.5
 			aheadX#=wallX : aheadZ#=wallZ
 			CaveAxis ring
-			span#=Sqr((aheadX-wallX)^2+(aheadZ-wallZ)^2)
-			aside#=1.8*Smooth(30,36,ring)
+			span#=Dist(wallX,wallZ,aheadX,aheadZ)
+			aside#=1.8*SmoothStep(30,36,ring)
 			PositionEntity camera,wallX+(aheadZ-wallZ)/span*aside,CAVE_FLOOR+1.6,wallZ-(aheadX-wallX)/span*aside
 			CaveAxis ring-5+pass*10
 			PositionEntity tourLook,wallX,CAVE_FLOOR+1.3,wallZ
@@ -195,7 +205,7 @@ If Instr(words,"shots")
 	End
 EndIf
 
-MakeSounds
+If soundsMade=False Then MakeSounds
 start=MilliSecs()
 previous=start
 tourTime#=0
@@ -242,6 +252,26 @@ Function Shot(t#,file$)
 	Print "shot "+t+" s: "+file
 End Function
 
+; ---------------------------------------------------------------- the loading card
+
+; a frame of the loading card: what is being built and how far along (0 to 1), on Bolt's GUI; nothing while splash
+; is off. Building may draw into textures, so the buffer it had is given back.
+Function Splash(what$,done#)
+	If Not splash Then Return
+	Local was=GraphicsBuffer()
+	SetBuffer BackBuffer()
+	ClsColor 10,22,30 : Cls : ClsColor 0,0,0
+	GuiBegin
+	GuiPanel "splash",0,0,440,124,"center"
+	GuiLabel "Bolt: the island","title"
+	GuiLabel what,"muted"
+	GuiProgress done
+	GuiEndPanel
+	GuiEnd
+	Flip
+	SetBuffer was
+End Function
+
 ; ---------------------------------------------------------------- free flight
 
 ; into free flight from where the tour has the camera, or back to the tour
@@ -263,15 +293,17 @@ End Function
 Function Fly(seconds#)
 	If seconds>0.1 Then seconds=0.1
 	; the tour's zoom and depth of field ease away over about half a second
-	SetIslandZoom camera,islandZoom+(1-islandZoom)*seconds*5
-	flyFocus=flyFocus*(1-seconds*5)
+	SetIslandZoom camera,Lerp(islandZoom,1,seconds*5)
+	flyFocus=Lerp(flyFocus,0,seconds*5)
 	If flyFocus<0.01 Then flyFocus=0
-	flyYaw=flyYaw-MouseXSpeed()*0.15
-	flyPitch=Limit(flyPitch+MouseYSpeed()*0.15,-89,89)
+	; how the flight feels: tweaks, so that it can be tuned without editing
+	Local turn#=Tweak("fly/turn",0.15,0.05,0.5)        ; degrees for each pixel the mouse moves
+	flyYaw=flyYaw-MouseXSpeed()*turn
+	flyPitch=Clamp(flyPitch+MouseYSpeed()*turn,-89,89)
 	MoveMouse GraphicsWidth()/2,GraphicsHeight()/2
 	RotateEntity camera,flyPitch,flyYaw,0
-	Local speed#=6*seconds
-	If KeyDown(KEY_SHIFT) Then speed=speed*5
+	Local speed#=Tweak("fly/speed",6,1,30)*seconds    ; metres a second
+	If KeyDown(KEY_SHIFT) Then speed=speed*Tweak("fly/fast",5,1,20)
 	MoveEntity camera,(KeyDown(KEY_D)-KeyDown(KEY_A))*speed,(KeyDown(KEY_E)-KeyDown(KEY_Q))*speed,(KeyDown(KEY_W)-KeyDown(KEY_S))*speed
 End Function
 
@@ -288,6 +320,7 @@ End Function
 
 Function MakeSounds()
 	Local i
+	soundsMade=True
 	dripsChannel=StartLoop("cave-drips/cave_drips.ogg")
 	brookChannel=StartLoop("brook/brook.ogg")
 	windChannel=StartLoop("wind/wind.ogg")
@@ -314,45 +347,46 @@ End Function
 ; unless it is there, not under water)
 Function SoundNear(channel,sx#,sy#,sz#,volume#,near#)
 	If channel=0 Then Return
-	Local d#=Sqr((EntityX(camera,True)-sx)^2+(EntityY(camera,True)-sy)^2+(EntityZ(camera,True)-sz)^2)
+	Local d#=Dist3(EntityX(camera,True),EntityY(camera,True),EntityZ(camera,True),sx,sy,sz)
 	Loudness channel,volume/(1+(d/near)^2)*(1-islandWet)
 End Function
 
 Function Loudness(channel,volume#)
-	If channel Then ChannelVolume channel,Limit(volume,0,1)
+	If channel Then ChannelVolume channel,Clamp(volume,0,1)
 End Function
 
-; how loud everything is for a camera where UpdateIsland found this one, at island time t
-Const DISCO_HEARD#=60        ; the disco's music starts within this many metres of it
+; how loud everything is for a camera where UpdateIsland found this one, at island time t. The loudness of each sound
+; at its loudest is a tweak (sound/...): try another mix with bolt run main.bb --tweak sound/surf=0.4
 
 Function UpdateSounds(t#)
 	Local x#=EntityX(camera,True), y#=EntityY(camera,True), z#=EntityZ(camera,True)
 	Local dry#=1-islandWet
-	Local outside#=1-Smooth(0,8,islandInto)
+	Local outside#=1-SmoothStep(0,8,islandInto)
 	Local i,d#,nearest#=1000000
 
 	; drips: in the cave, loudest in the hall
-	Loudness dripsChannel,(0.25+0.75*Smooth(8,INTO_HALL,islandInto))*Smooth(0,4,islandInto)*dry
+	Loudness dripsChannel,Tweak("sound/drips",1,0,1)*Lerp(0.25,1,SmoothStep(8,INTO_HALL,islandInto))*SmoothStep(0,4,islandInto)*dry
 
 	; the brook: by how near its nearest point is (it runs through the cave too)
 	For i=0 To brookCount-1
 		d=(x-brookX(i))^2+(y-brookY(i))^2+(z-brookZ(i))^2
 		If d<nearest Then nearest=d
 	Next
-	Loudness brookChannel,0.9/(1+nearest/36)*dry
+	Loudness brookChannel,Tweak("sound/brook",0.9,0,1)/(1+nearest/36)*dry
 
-	; wind: outside, more the higher the camera is
-	Loudness windChannel,(0.2+0.24*Limit(y/40,0,1))*outside*dry
+	; wind: outside, more the higher the camera is (wind-high from 40 m up)
+	Loudness windChannel,Lerp(Tweak("sound/wind",0.2,0,1),Tweak("sound/wind-high",0.44,0,1),Clamp(y/40,0,1))*outside*dry
 
 	; bubbles: under water
-	Loudness bubblesChannel,0.8*islandWet
+	Loudness bubblesChannel,Tweak("sound/bubbles",0.8,0,1)*islandWet
 
 	; the disco's music, from the radio on the sea bed: it starts as the camera comes down to within 2 m of the surface
 	; near the disco, and starts again when it ends only while the camera is under water (so never on the way up, and
-	; in free flight it keeps going round only down there). Heard through water: muffled, quieter the further the
-	; disco, and quiet above the surface. A new channel starts unmuffled, so the filter is set every frame.
-	d=Sqr((x-discoX)^2+(y-discoY)^2+(z-discoZ)^2)
-	If discoMusic And d<DISCO_HEARD And (Not ChannelPlaying(discoChannel)) And (islandWet>0 Or (y<2 And y<lastCamY))
+	; in free flight it keeps going round only down there), within sound/disco-heard metres of the disco. Heard through
+	; water: muffled, quieter the further the disco, and quiet above the surface. A new channel starts unmuffled, so the
+	; filter is set every frame.
+	d=Dist3(x,y,z,discoX,discoY,discoZ)
+	If discoMusic And d<Tweak("sound/disco-heard",60,10,200) And (Not ChannelPlaying(discoChannel)) And (islandWet>0 Or (y<2 And y<lastCamY))
 		discoChannel=PlayMusic("media/dance-music-1/dance.mp3")
 		If discoChannel=0 Then discoMusic=False
 		; the disco dances to it (disco.bb), on the music's own beat (the dance jumps once as it starts, seen from far
@@ -360,8 +394,8 @@ Function UpdateSounds(t#)
 		If Not islandStill Then discoStart=t
 	EndIf
 	lastCamY=y
-	Loudness discoChannel,Mix(0.15,1,islandWet)/(1+(d/14)^2)
-	If discoChannel Then ChannelLowPass discoChannel,Mix(0.95,0.8,islandWet)
+	Loudness discoChannel,Lerp(0.15,1,islandWet)/(1+(d/14)^2)
+	If discoChannel Then ChannelLowPass discoChannel,Lerp(0.95,0.8,islandWet)
 	; under water everything sounds as in a large wet room
 	WorldReverb "underwater",0.8*islandWet
 
@@ -394,10 +428,10 @@ Function UpdateSounds(t#)
 
 	; the steady surf: loudest at the shore, in the shallows and on the beach (under the single waves below)
 	Local shore#=1/(1+(GroundY(x,z)/5)^2)
-	Loudness surfChannel,0.28*shore*outside*dry
+	Loudness surfChannel,Tweak("sound/surf",0.28,0,1)*shore*outside*dry
 	; birdsong: round the palms (the one by the brook's mouth stands for them), not high above them
-	d=Sqr((x-coconutX)^2+(z-coconutZ)^2)
-	Loudness birdsChannel,0.44/(1+(d/45)^2)*(1-0.6*Limit(y/60,0,1))*outside*dry
+	d=Dist(x,z,coconutX,coconutZ)
+	Loudness birdsChannel,Tweak("sound/birds",0.44,0,1)/(1+(d/45)^2)*(1-0.6*Clamp(y/60,0,1))*outside*dry
 	; wind, the surf and the birds sound dull under water as they fade out
 	If windChannel Then ChannelLowPass windChannel,0.8*islandWet
 	If surfChannel Then ChannelLowPass surfChannel,0.8*islandWet
@@ -410,7 +444,7 @@ Function UpdateSounds(t#)
 		i=Floor(Jitter(gullsCried+9200)*4) : If i>3 Then i=3
 		If gullSound(i) Then gullChannel=PlaySound(gullSound(i))
 	EndIf
-	SoundNear gullChannel,beachX,GroundY(beachX,beachZ)+10,beachZ,0.8*outside,40
+	SoundNear gullChannel,beachX,GroundY(beachX,beachZ)+10,beachZ,Tweak("sound/gulls",0.8,0,1)*outside,40
 
 	; surf: a wave now and then, louder the nearer the shore is (where the ground is near the sea's level)
 	If t>=nextWave
@@ -419,5 +453,5 @@ Function UpdateSounds(t#)
 		If waveSound(i) Then waveChannel=PlaySound(waveSound(i))
 	EndIf
 	; the wave that is sounding follows the camera like the loops (a channel that has ended takes no harm)
-	Loudness waveChannel,0.8/(1+(GroundY(x,z)/5)^2)*outside*dry
+	Loudness waveChannel,Tweak("sound/waves",0.8,0,1)/(1+(GroundY(x,z)/5)^2)*outside*dry
 End Function

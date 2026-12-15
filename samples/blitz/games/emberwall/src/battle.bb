@@ -77,7 +77,8 @@ End Function
 
 ; ================================================================ the level's waves
 Function AddGroup(kind, count, start#, interval#)
-	If kind <> EK_BOSS Then count = Int(count * (1 + 0.08 * (curLevel - 1)) + 0.5)
+	; each level sends a few more of every kind than the last
+	If kind <> EK_BOSS Then count = Int(count * (1 + Tweak("level/more-enemies", 0.08, 0, 0.3) * (curLevel - 1)) + 0.5)
 	For i = 0 To count - 1
 		s.SpawnEv = New SpawnEv
 		s\t = start + i * interval + Rnd(-0.2, 0.2) * interval
@@ -212,7 +213,7 @@ Function StartLevel(lvl)
 	Next
 	lastMerlonHp = wallHp
 	SetLevelLook lvl
-	hpMul = 1 + 0.12 * (lvl - 1)
+	hpMul = 1 + Tweak("level/tougher-enemies", 0.12, 0, 0.4) * (lvl - 1)
 	ScheduleLevel lvl
 	BuildDefenders()
 	UpdateGateLook()
@@ -243,7 +244,7 @@ Function SpawnEnemy.Enemy(kind, x#, z#)
 	e\maxHp = ekHp(kind) * hpMul
 	If kind = EK_BOSS Then e\maxHp = ekHp(kind)
 	e\hp = e\maxHp
-	e\speed = ekSpeed(kind) * Rnd(0.9, 1.1)
+	e\speed = ekSpeed(kind) * Tweak("enemy/speed", 1, 0.5, 2) * Rnd(0.9, 1.1)
 	e\tx = x
 	e\wob = Rnd(360)
 	If kind = EK_BOSS
@@ -634,7 +635,7 @@ Function BossShock(e.Enemy)
 	PlaySfx SND_WITCH
 	For o.Enemy = Each Enemy
 		If o <> e And (o\state = ES_WALK Or o\state = ES_ATTACK Or o\state = ES_KNOCK)
-			d# = Dist2D(EntityX(o\ent), EntityZ(o\ent), x, z)
+			d# = Dist(EntityX(o\ent), EntityZ(o\ent), x, z)
 			If d < 16
 				PushEntity o\ent, 0, 4 * ekMass(o\kind), -9 * ekMass(o\kind)
 				Knock o
@@ -766,7 +767,7 @@ Function Explode(x#, y#, z#, radius#, dmg#, push#, burnDps#, burnDur#, fromEnemy
 	For e.Enemy = Each Enemy
 		If e\state <> ES_DYING
 			ex# = EntityX(e\ent) : ez# = EntityZ(e\ent)
-			d# = Dist2D(ex, ez, x, z)
+			d# = Dist(ex, ez, x, z)
 			r# = radius
 			If e\kind = EK_BOSS Then r = radius + 1.5
 			If d < r
@@ -788,7 +789,7 @@ Function Explode(x#, y#, z#, radius#, dmg#, push#, burnDps#, burnDur#, fromEnemy
 	Next
 	For l.Ladder = Each Ladder
 		If Not l\down
-			If Dist2D(l\x, WALL_FRONT + 1.5, x, z) < radius + 0.5 And push > 0 Then KnockLadder l, 0.8
+			If Dist(l\x, WALL_FRONT + 1.5, x, z) < radius + 0.5 And push > 0 Then KnockLadder l, 0.8
 		EndIf
 	Next
 	; the picture
@@ -809,7 +810,7 @@ Function Gale(x#, z#, lvl)
 	For e.Enemy = Each Enemy
 		If e\state = ES_WALK Or e\state = ES_ATTACK Or e\state = ES_KNOCK
 			ex# = EntityX(e\ent) : ez# = EntityZ(e\ent)
-			d# = Dist2D(ex, ez, x, z)
+			d# = Dist(ex, ez, x, z)
 			If d < radius
 				m# = ekMass(e\kind)
 				dv# = force * (1 - d / radius * 0.4) * Clamp(6.0 / m, 0.15, 1.0)
@@ -819,7 +820,7 @@ Function Gale(x#, z#, lvl)
 				If dv > 2 Then Knock e
 			EndIf
 		ElseIf e\state = ES_ONWALL
-			If Dist2D(EntityX(e\ent), 0, x, Clamp(z, 0, 99)) < radius * 0.6 Then Kill e, 1 : PushEntity e\ent, 0, 8, 14
+			If Dist(EntityX(e\ent), 0, x, Clamp(z, 0, 99)) < radius * 0.6 Then Kill e, 1 : PushEntity e\ent, 0, 8, 14
 		EndIf
 	Next
 	For l.Ladder = Each Ladder
@@ -848,7 +849,7 @@ Function CastSpell(sp, tx#, tz#)
 			p\kind = PK_FIREBALL : p\lvl = lvl
 			p\sx = ox : p\sy = oy : p\sz = oz
 			p\tx = tx : p\ty = aimY : p\tz = tz
-			d# = Dist2D(ox, oz, tx, tz)
+			d# = Dist(ox, oz, tx, tz)
 			p\dur = 0.25 + d / 55 : p\h = 1 + d * 0.12
 			p\ent = CopyE(spFire)
 			ScaleSprite p\ent, 0.9 + lvl * 0.15, 0.9 + lvl * 0.15
@@ -905,7 +906,7 @@ Function LaunchRock(kind, lvl, ox#, oy#, oz#, tx#, tz#, tBase#)
 	EntityBody r\ent, mass, 1
 	EntityFriction r\ent, 0.9
 	EntityBounce r\ent, 0.15
-	d# = Dist2D(ox, oz, tx, tz)
+	d# = Dist(ox, oz, tx, tz)
 	T# = tBase + d / 38
 	g# = 20
 	dy# = r\radius - oy
@@ -957,7 +958,7 @@ Function UpdateRocks()
 		; the Witch King has no body: a stone passing through him hurts him
 		If boss <> Null And sp > 3
 			If Alive(boss)
-				If Dist2D(x, z, EntityX(boss\ent), EntityZ(boss\ent)) < 2.2 + r\radius And boss\hitCd <= 0
+				If Dist(x, z, EntityX(boss\ent), EntityZ(boss\ent)) < 2.2 + r\radius And boss\hitCd <= 0
 					boss\hitCd = 0.5
 					Damage boss, sp * r\dmgK * 1.5
 				EndIf
@@ -1099,7 +1100,7 @@ Function UpdateArcher(d.Defender, x#)
 	For e.Enemy = Each Enemy
 		If e\state <> ES_DYING
 			ex# = EntityX(e\ent) : ez# = EntityZ(e\ent)
-			dd# = Dist2D(ex, ez, x, 0)
+			dd# = Dist(ex, ez, x, 0)
 			If dd < 34 And ez < 35
 				score# = dd + ez * 0.5
 				If e\state = ES_CLIMB Or e\state = ES_ONWALL Then score = score - 40
@@ -1514,7 +1515,7 @@ Function DrawBattleHud()
 	EndIf
 	If cheats
 		SetFont fontTiny
-		SText 640, 100, "CHEATS: F1 win level, F2 +500 gold, F3 +1 mage level, F4 god mode (" + cheatGod + ")", 1, 1, 255, 120, 120, 1
+		SText 640, 100, "CHEATS: F2 +500 gold, F3 +1 mage level, F4 god mode (" + cheatGod + "), F5 win level", 1, 1, 255, 120, 120, 1
 	EndIf
 End Function
 

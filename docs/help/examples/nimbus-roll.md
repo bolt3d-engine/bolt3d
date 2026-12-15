@@ -10,7 +10,7 @@ Run it from its own folder (the examples pane does); the media and levels are fo
 - Mouse, or Q and E: turn the camera.
 - R: back to the last checkpoint (costs a life).
 - Esc or P: pause. F12: a screenshot.
-- Menus: the arrows or the mouse choose, Enter picks, Esc goes back.
+- Menus: Up and Down or the mouse choose, Enter picks, Left and Right move a slider, Esc goes back.
 
 ## Commands to read about
 
@@ -18,6 +18,9 @@ Run it from its own folder (the examples pane does); the media and levels are fo
 - [ForceEntity](command:ForceEntity): rolling the ball.
 - [UpdateWorld](command:UpdateWorld): one step of physics each frame.
 - [LightShadows](command:LightShadows) and [CreateGlow](command:CreateGlow): the higher graphics settings.
+- [GuiPanel](command:GuiPanel) and [GuiTheme](command:GuiTheme): the menus, in the game's own look from `theme.txt`.
+- [SetPref](command:SetPref) and [PrefInt](command:PrefInt): the settings and the progress, kept between runs.
+- [Tweak](command:Tweak): the ball's speeds and jumps, gravity and the camera, tunable without editing the code. Press F1 in the game to change them in a panel while it runs.
 
 ## Media
 

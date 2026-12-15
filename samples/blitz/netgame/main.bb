@@ -35,10 +35,8 @@ While Not KeyHit(1)
 	If KeyDown(205) Then x = x + 4 : moved = True
 	If KeyDown(200) Then y = y - 4 : moved = True
 	If KeyDown(208) Then y = y + 4 : moved = True
-	If x < 0 Then x = 0
-	If x > 620 Then x = 620
-	If y < 30 Then y = 30
-	If y > 460 Then y = 460
+	x = Clamp(x, 0, 620)
+	y = Clamp(y, 30, 460)
 
 	; Position to everyone, unreliable: a newer one follows soon anyway.
 	If moved Then SendNetMsg 1, x + "," + y, me, 0, 0 : moved = False

@@ -2,15 +2,15 @@
 
 A tower-defence game in ten battles. You are the fire mage on the tower above the castle gate, and the Witch King's army comes across the field: goblins, battering rams, trolls, ladder crews and bomb carriers, and at the end the Witch King himself. You aim every spell yourself, while archers, pikemen and catapults hired for the wall fight beside you. Between battles you spend gold on the wall, the gate and your defenders, and skill points on your spells. Every enemy is a physics body: boulders roll on and bowl goblins over, gusts throw them about, ladders fall when struck, and battlements break off as the wall is hurt.
 
-Run it from its own folder (the examples pane does). Progress is saved in `save.dat` beside the program, and the settings in `settings.cfg`; delete `save.dat` to start again. `samples/blitz/games/emberwall/README.md` lists the spells, the defenders and the enemies.
+Run it from its own folder (the examples pane does). Progress is saved in `save.dat` beside the program, and the settings are Bolt's preferences (the file `.prefs`); delete `save.dat` to start again. `samples/blitz/games/emberwall/README.md` lists the spells, the defenders and the enemies.
 
 ## Keys
 
 - Left click: cast the chosen spell where you point. Right click: hurl a boulder.
 - 1 to 4, the mouse wheel, Q, E or Tab: choose a spell.
 - Enter: start the battle from the shop.
-- Esc or P: pause.
-- The menus use the mouse.
+- Esc or P: pause. Esc also goes back from a menu.
+- The menus work with the mouse or the keys: the arrows or Tab move between the buttons, Enter or Space presses.
 
 ## Commands to read about
 
@@ -18,6 +18,9 @@ Run it from its own folder (the examples pane does). Progress is saved in `save.
 - [PushEntity](command:PushEntity): explosions and gusts throw enemies about.
 - [CollisionForce](command:CollisionForce): how hard a body was hit.
 - [UpdateWorld](command:UpdateWorld): one step of physics each frame.
+- [GuiButton](command:GuiButton) and [GuiTheme](command:GuiTheme): the menus, the shop's buttons and their look, from `theme.txt` beside the program.
+- [SetPref](command:SetPref): the settings, kept for the next start.
+- [Tweak](command:Tweak): the mana, the spells' costs and the enemies' speed and growth, tunable without editing the code. Press F1 in the game to change them in a panel while it runs.
 
 ## Media
 

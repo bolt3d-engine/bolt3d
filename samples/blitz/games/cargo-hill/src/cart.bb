@@ -84,10 +84,6 @@ Function MakeArm(px#, py#, wx#, wy#)
 	Return b
 End Function
 
-Function Dist#(x1#, y1#, x2#, y2#)
-	Return Sqr((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
-End Function
-
 Function FreeCart()
 	If CartFloor = 0 Then Return
 	FreeBody CartWheelR : FreeBody CartWheelF : FreeBody CartArmR : FreeBody CartArmF
@@ -126,28 +122,28 @@ Function DriveCart()
 	Local v# = CartSpeed()
 
 	; the engine: a torque on each wheel, less as the wheel nears top speed
-	Local tq# = 56000.0 * CartTorque
+	Local tq# = Tweak("cart/engine-torque", 56000, 20000, 120000) * CartTorque
+	; the boost: a full tank lasts boost-seconds, and fills up again in refill-seconds
 	Local boosting = False
 	If InBoost And CartBoost > 0.01 And throttle >= 0
 		boosting = True
-		CartBoost = CartBoost - 1.0 / 150.0
-		If CartBoost < 0 Then CartBoost = 0
+		CartBoost = Approach(CartBoost, 0, 1.0 / (60 * Tweak("cart/boost-seconds", 2.5, 0.5, 10)))
 	ElseIf Not InBoost
-		CartBoost = CartBoost + 1.0 / 600.0
-		If CartBoost > 1 Then CartBoost = 1
+		CartBoost = Approach(CartBoost, 1, 1.0 / (60 * Tweak("cart/refill-seconds", 10, 2, 30)))
 	EndIf
 
 	Local react# = DriveWheel(CartWheelR, throttle, tq) + DriveWheel(CartWheelF, throttle, tq)
 
 	; the boost: a push along the floor, on the ground or in the air
 	If boosting
-		ForceBody CartFloor, Cos(a) * 2600, Sin(a) * 2600
+		Local push# = Tweak("cart/boost-force", 2600, 0, 8000)
+		ForceBody CartFloor, Cos(a) * push, Sin(a) * push
 	EndIf
 
 	; tilting. On the ground the engine's torque turns the body the other way, as a real one does: the gas lifts the
 	; nose, the brake dips it. In the air the same keys tilt the cart: Right lifts the nose, Left lowers it.
 	If flying
-		If throttle <> 0 Then TorqueBody(CartFloor, -throttle * 72000.0)
+		If throttle <> 0 Then TorqueBody(CartFloor, -throttle * Tweak("cart/air-tilt", 72000, 0, 200000))
 	Else
 		; (the brakes' share is kept small, or a hard stop on a steep descent would flip the cart onto its nose)
 		Local k# = 0.45
@@ -209,12 +205,6 @@ Function Max#(a#, b#)
 	Return b
 End Function
 
-Function Clamp#(v#, lo#, hi#)
-	If v < lo Then Return lo
-	If v > hi Then Return hi
-	Return v
-End Function
-
 ; Draws the cart: wheels, arms, springs, body.
 Function DrawCart()
 	DrawBody CartArmR : DrawBody CartArmF
@@ -228,7 +218,7 @@ End Function
 
 ; A zigzag spring between two points (world coordinates; Origin moves them on the screen).
 Function DrawSpring(x1#, y1#, x2#, y2#)
-	Local dx# = x2 - x1, dy# = y2 - y1, l# = Sqr(dx * dx + dy * dy)
+	Local dx# = x2 - x1, dy# = y2 - y1, l# = Dist(x1, y1, x2, y2)
 	If l < 1 Then Return
 	Local nx# = -dy / l * 6, ny# = dx / l * 6
 	Local px# = x1, py# = y1

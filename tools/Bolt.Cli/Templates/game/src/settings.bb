@@ -1,52 +1,46 @@
-; settings.bb - settings and the best time, saved to settings.txt beside main.bb.
+; settings.bb - the settings and the best time, kept with Bolt's preferences (the file .prefs beside main.bb), and the
+; window they ask for.
 ;
-; The file is read defensively: a missing file, an unknown line or a value out of range keeps the default.
+; Preferences are read when asked and written by Bolt itself when a value changed. A missing or odd value gives the
+; default, so nothing here can crash on an old file.
 
-Const SETTINGS_FILE$ = "settings.txt"
+Const THEME_FILE$ = "theme.txt"
 
-Function LoadSettings()
-	f = ReadFile(SETTINGS_FILE)
-	If Not f Then Return
-	While Not Eof(f)
-		l$ = Trim(ReadLine(f))
-		p = Instr(l, "=")
-		If p > 0
-			k$ = Lower(Trim(Left(l, p - 1)))
-			v = Int(Trim(Mid(l, p + 1)))
-			Select k
-				Case "size" : SetSize = Clamp(v, 1, SIZE_COUNT)
-				Case "fullscreen" : SetFullscreen = (v <> 0)
-				Case "difficulty" : SetDifficulty = Clamp(v, 1, 3)
-				Case "best" : If v > 0 Then BestFrames = v
-			End Select
-		EndIf
-	Wend
-	CloseFile f
+Function WindowSize()
+	Return Int(Clamp(PrefInt("size", 1), 1, SIZE_COUNT))
 End Function
 
-Function SaveSettings()
-	; The autotest never writes the player's file.
+Function Fullscreen()
+	Return (PrefInt("fullscreen", 0) <> 0)
+End Function
+
+; 1 relaxed, 2 normal, 3 hurried. The autotest always plays normal, whatever the player chose.
+Function Difficulty()
+	If AutoTest Then Return 2
+	Return Int(Clamp(PrefInt("difficulty", 2), 1, 3))
+End Function
+
+Function BestFrames()
+	Return PrefInt("best", 0)
+End Function
+
+; The best time is the player's: the autotest never writes it.
+Function SaveBest(frames)
 	If AutoTest Then Return
-	f = WriteFile(SETTINGS_FILE)
-	If Not f Then Return
-	WriteLine f, "version=1"
-	WriteLine f, "size=" + SetSize
-	WriteLine f, "fullscreen=" + SetFullscreen
-	WriteLine f, "difficulty=" + SetDifficulty
-	WriteLine f, "best=" + BestFrames
-	CloseFile f
+	If BestFrames() = 0 Or frames < BestFrames() Then SetPref "best", frames
 End Function
 
 ; Opens the window (or the screen) the settings ask for. Every Graphics3D frees the 3D world, so the world is built
 ; again afterwards (the loading state does it).
 Function OpenDisplay()
-	w = SizeW(SetSize) : h = SizeH(SetSize)
+	w = SizeW(WindowSize()) : h = SizeH(WindowSize())
 	mode = 2
-	If SetFullscreen Then mode = 1
+	If Fullscreen() Then mode = 1
 	If AutoTest Then w = 800 : h = 600 : mode = 2
 	Graphics3D w, h, 0, mode
 	SetBuffer BackBuffer()
 	AppTitle GAME_TITLE
+	GuiTheme THEME_FILE
 End Function
 
 Function DifficultyName$(d)

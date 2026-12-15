@@ -55,7 +55,7 @@ Seven small programs for beginners. Each has a help page that builds it step by 
 
 ## Games
 
-Five whole games, each with an intro, menus, settings, saved progress, music and credits, in its own folder with its own `CREDITS.md`.
+Five whole games, each with an intro, menus, settings, saved progress, music and credits, in its own folder with its own `CREDITS.md`. They are also the longest examples of Bolt's GUI (menus in each game's own `theme.txt`), preferences (settings and progress) and tweaks (the numbers to tune): see the [Gui](category:gui), [Preferences](category:preferences) and [Tweak](category:tweak) pages.
 
 - [Nimbus Roll](games/nimbus-roll/main.bb): Roll a physics ball through ten labyrinths floating above the clouds: bridges, jumps, moving platforms, teleporters and bumpers. (help: examples/nimbus-roll)
 - [Emberwall](games/emberwall/main.bb): Defend the castle as the fire mage on its tower: ten battles against the Witch King's army, with spells, defenders and physics. (help: examples/emberwall)
@@ -65,5 +65,5 @@ Five whole games, each with an intro, menus, settings, saved progress, music and
 
 ## Demos
 
-- [The island](island/main.bb): A 99-second tour of a tropical island in seven stops; Space switches to free flight and back. (help: examples/island)
+- [The island](island/main.bb): A 99-second tour of a tropical island in seven stops; Space switches to free flight and back. It shows a loading card while it builds. (help: examples/island)
 - [The dancing shark](shark/main.bb): A hammerhead shark dances to music on a disco floor: an .obj model, VertexCoords bending its tail, and lights and tiles on the beat.

@@ -4,9 +4,7 @@
   "name": "Dustline",
   "version": "1.0",
   "exclude": [
-    "shots",
-    "settings.cfg",
-    "best.sav"
+    "shots"
   ],
   "compat3d": true,
   "pixelLighting": false,

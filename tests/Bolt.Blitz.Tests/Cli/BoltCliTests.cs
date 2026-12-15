@@ -437,7 +437,7 @@ public sealed class BoltCliTests : IDisposable
         Assert.Equal(0, r.Exit);
         Assert.Contains("Made \"Star Hopper\"", r.Out);
         foreach (var file in new[] { "main.bb", "src/globals.bb", "src/settings.bb", "src/world.bb", "src/screens.bb", "README.md",
-                     "CREDITS.md", "AGENTS.md", ".gitignore", "tests/menu.txt", ".claude/skills/bolt3d/SKILL.md" })
+                     "CREDITS.md", "AGENTS.md", ".gitignore", "theme.txt", "tests/menu.txt", ".claude/skills/bolt3d/SKILL.md" })
             Assert.True(File.Exists(Path.Combine(folder, file)), file + " is missing");
         Assert.Contains("Const GAME_TITLE$ = \"Star Hopper\"", File.ReadAllText(Path.Combine(folder, "src", "globals.bb")));
         Assert.DoesNotContain("{{", string.Concat(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(File.ReadAllText)));

@@ -110,6 +110,7 @@ Each one is a complete Blitz BASIC program with its source here, and each opens 
 | **[TENSILE](samples/blitz/games/tensile/README.md)**: first-person physics puzzles with a tether | **[Cargo Hill](samples/blitz/games/cargo-hill/README.md)**: deliver fragile cargo over 2D hills |
 
 The fifth is **[Dustline](samples/blitz/games/dustline/README.md)**: build and supply a colony on a random planet.
+All five use Bolt's own commands for their menus (`Gui…`), their settings and progress (`SetPref`) and their tuning (`Tweak`), so they are the place to see those in a whole game.
 
 To give a game to players who do not have Bolt, `bolt export game/main.bb` makes an app of it for the
 system it runs on, a Mac app on macOS and a folder with an `.exe` on Windows (`--dotnet-inside` for an app with .NET

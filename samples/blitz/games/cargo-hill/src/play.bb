@@ -1,13 +1,19 @@
 ; play.bb - playing a level: building it, one frame of play (input, physics, cargo, coins, the end), the camera,
 ; drawing the level and the HUD, medals and coins, and the bot that plays in the self-test.
 
-Const GLASS_BREAK# = 560.0       ; a change of speed in one frame (pixels per second) that breaks the glass box
 Const BED_MIN_X = -86, BED_MAX_X = 86, BED_MIN_Y = -130, BED_MAX_Y = 14
 Global BotDefaultSpeed# = 320
 Global LastBoost, MaxGlassDv#, StepCount
 Global HintTimer#
 Dim CargoKinds(12)
 Global CargoKindN = 0
+
+; The numbers to tune are tweaks: try one with "bolt run main.bb --tweak world/gravity=900", keep it in tweaks.cfg.
+
+; The pull down on everything, in pixels per second per second.
+Function Gravity#()
+	Return Tweak("world/gravity", 720, 300, 1500)
+End Function
 
 ; ---- what levels.bb uses to describe a level besides the ground ----
 
@@ -38,7 +44,7 @@ Function StartLevel(n)
 	LvlGoldTime = 60 : LvlSilverTime = 90
 	ZoneN = 0 : BotDefaultSpeed = 320
 	BSeed = n * 1013
-	BodyGravity 0, GRAVITY
+	BodyGravity 0, Gravity()
 	LvlStartX = 0 : LvlStartY = 500
 	BuildLevel(n)                 ; levels.bb: the ground, the pieces, the cargo, the names and times
 	FinishGround(LvlNight)
@@ -114,6 +120,8 @@ Function PlayStep(useInput)
 	LastBoost = DriveCart()
 	UpdateBodies
 	StepCount = StepCount + 1
+	Watch "cart/speed", Int(CartSpeed())
+	Watch "cart/boost", Int(CartBoost * 100) + "%"
 	If useInput And PlayResult = RESULT_NONE And FinishFrames = 0 Then LevelFrames = LevelFrames + 1
 	UpdateLogDrops(BodyX(CartFloor))
 	CheckCargo()
@@ -164,11 +172,12 @@ Function CheckCargo()
 		If c\lost = 0
 			Local vx# = BodyVelocityX(c\body), vy# = BodyVelocityY(c\body)
 			If StepCount > 2
-				Local dvx# = vx - c\lvx, dvy# = vy - c\lvy - GRAVITY / 60.0
+				Local dvx# = vx - c\lvx, dvy# = vy - c\lvy - Gravity() / 60.0
 				Local dv# = Sqr(dvx * dvx + dvy * dvy)
 				If c\kind = CARGO_GLASS
 					If dv > MaxGlassDv Then MaxGlassDv = dv
-					If dv > GLASS_BREAK
+					; a change of speed in one frame (pixels per second) this big breaks the glass box
+					If dv > Tweak("cargo/glass-break", 560, 200, 1500)
 						BreakGlass(c)
 					EndIf
 				ElseIf dv > 260 And CountBodyCollisions(c\body) > 0
@@ -229,8 +238,8 @@ Function UpdateCamera(snap)
 	If snap
 		CamX = tx : CamY = ty
 	Else
-		CamX = CamX + (tx - CamX) * 0.08
-		CamY = CamY + (ty - CamY) * 0.10
+		CamX = Lerp(CamX, tx, 0.08)
+		CamY = Lerp(CamY, ty, 0.10)
 	EndIf
 	If CamX < GX(0) + 40 Then CamX = GX(0) + 40
 End Function
@@ -391,8 +400,7 @@ Function BotInput()
 		Local slope# = ATan2(GroundYAt(ax + 40) - GroundYAt(ax - 40), 80)
 		; over a pit the ground below is no guide: fly level, nose a little down
 		If GroundYAt(ax) > BodyY(CartFloor) + 400 Or Abs(GroundYAt(ax + 40) - GroundYAt(ax - 40)) > 150 Then slope = 6
-		If slope > 35 Then slope = 35
-		If slope < -35 Then slope = -35
+		slope = Clamp(slope, -35, 35)
 		; where the cart will point a quarter second from now
 		Local pa# = a + BodySpin(CartFloor) * 0.3
 		If pa < slope - 4 Then InLeft = 1         ; nose too high: Left lowers it

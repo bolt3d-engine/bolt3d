@@ -44,7 +44,7 @@ Everything in the program's folder and below, except:
 - `export.json`, and the `export` folder;
 - what `exclude` in `export.json` names.
 
-Look at the list before you give the app away. The export warns about files that look like your own saves or settings, such as `save.dat`, `progress.cfg` or `scores.txt`, and files that git ignores. Leave them out with `exclude`. Pictures and sounds that your program loads from outside its folder are not packed: keep everything the game needs beside it.
+Look at the list before you give the app away. The export warns about files that look like your own saves or settings, such as `save.dat`, `progress.dat` or `scores.txt`, and files that git ignores. Leave them out with `exclude`. Settings kept with `SetPref` are in `.prefs`, a hidden file that is never packed. Pictures and sounds that your program loads from outside its folder are not packed: keep everything the game needs beside it.
 
 ## The settings file
 
@@ -72,7 +72,7 @@ The first export writes `export.json` beside your program. The export window cha
 
 ## Saving files
 
-A game that writes `WriteFile("save.dat")` keeps working when exported, but the file goes somewhere else. An app's own folder may not be written to, so an exported game has a save folder in the player's folder:
+A game that writes `WriteFile("save.dat")` keeps working when exported, but the file goes somewhere else. A game that keeps its settings with `SetPref` needs no change: `.prefs` goes to the save folder by itself (see [Menus and settings](menus-and-settings.md)). An app's own folder may not be written to, so an exported game has a save folder in the player's folder:
 
 | System | Save folder |
 | --- | --- |
@@ -80,7 +80,7 @@ A game that writes `WriteFile("save.dat")` keeps working when exported, but the 
 | Windows | `%APPDATA%\<id>` |
 | Linux | `~/.local/share/<id>` |
 
-The game sees one folder. Reading looks in the save folder first, then at the files packed in the app; writing always goes to the save folder. So a game can ship a `settings.cfg` with its defaults, and the player's changes are written beside it in the save folder. Deleting a file deletes only the saved copy.
+The game sees one folder. Reading looks in the save folder first, then at the files packed in the app; writing always goes to the save folder. So a game can ship a `defaults.cfg`, and the player's changes are written beside it in the save folder. The preferences (`SetPref`) always go to the save folder as `.prefs`; the file is never packed, so the game's defaults are the ones in its code. Deleting a file deletes only the saved copy.
 
 You do not need to change your program for this. `bolt run` and the editor keep saving beside the program, as Blitz3D does.
 

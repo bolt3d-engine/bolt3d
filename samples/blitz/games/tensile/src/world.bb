@@ -313,11 +313,7 @@ Function UpdateButtons(dt#)
 		wasOpen = d\open
 		d\open = (n >= d\need And d\need > 0)
 		If d\open <> wasOpen Then PlaySfx(sDoor, 0.9)
-		If d\open
-			d\t = Min(d\t + dt * 1.2, 1)
-		Else
-			d\t = Max(d\t - dt * 1.2, 0)
-		EndIf
+		d\t = Approach(d\t, d\open, dt * 1.2)
 		PositionEntity d\ent, d\x, d\y - d\h * d\t * 1.02, d\z
 	Next
 End Function

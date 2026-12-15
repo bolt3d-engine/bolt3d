@@ -5,8 +5,7 @@
   "version": "1.0",
   "exclude": [
     "shots",
-    "save.dat",
-    "settings.cfg"
+    "save.dat"
   ],
   "compat3d": true,
   "pixelLighting": false,

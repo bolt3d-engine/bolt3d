@@ -32,7 +32,10 @@ road.
 | Up or W | Boost (the blue bar; it refills while you do not use it) |
 | R | Restart the level |
 | Esc or P | Pause (resume, restart, settings, quit to the menu) |
-| Arrows, Enter, Esc | Menus: choose, select, go back |
+| Up/Down (or Tab), Enter, Esc | Menus: choose, select, go back. Enter before choosing takes the first choice (play, resume, retry) |
+| Left/Right | Settings: move a volume slider |
+
+The menus are Bolt's GUI, so the mouse and a gamepad work in them too.
 
 On the ground the engine's torque turns the body the other way, as a real one does: full throttle on a steep climb
 lifts the nose and can flip the cart over backwards; braking hard dips it.
@@ -72,11 +75,31 @@ Engine logo, author card, a loading screen with a progress bar, the main menu ov
 medals and best times, the garage, settings, credits, pause, level complete (medal, times, cargo, coins), level
 failed (with the reason), and an ending after the first delivery of level 8.
 
+The menus, the garage's upgrades, settings, pause and the result screens are Bolt's GUI (`GuiPanel`, `GuiButton`,
+`GuiSlider`, `GuiGrid`, `GuiImage`...), in the game's own look: `theme.txt` beside the game gives the panels their
+navy and amber (`GuiTheme "theme.txt"`). The logo cards, loading, credits, the ending and the HUD are drawn by the
+game itself.
+
 ## Saved settings and progress
 
-Two small text files in this folder, read defensively (a missing or damaged file starts afresh):
-`settings.cfg` (music and sound volume, window size) and `progress.cfg` (levels unlocked, medals, best times and cargo,
-coins, upgrades). Delete them to start over; Settings also has "Reset progress".
+Bolt's preferences (`SetPref`, `PrefInt`, `PrefFloat`), in the file `.prefs` in this folder (an exported game keeps it
+in the player's own folder): music and sound volume, window size, levels unlocked, medals, best times and cargo,
+coins, upgrades. Read defensively: a missing value takes its default and a wild one is held in its range. Delete
+`.prefs` to start over; Settings also has "Reset progress".
+
+## Tuning
+
+The numbers that make the cart feel as it does are tweaks (`Tweak`): `world/gravity`, `cargo/glass-break` (the jolt
+that breaks the glass box), and the cart's `engine-torque`, `boost-force`, `boost-seconds`, `refill-seconds` and
+`air-tilt`. Try a value for one run, or keep it in a `tweaks.cfg` beside the game, or press F1 for the tweaks panel:
+
+```
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/cargo-hill/main.bb --tweak cart/boost-force=4000
+dotnet run --project tools/Bolt.Cli -- check samples/blitz/games/cargo-hill/main.bb --tweaks
+```
+
+The self-test with a tweak changed tells at once what it does to all eight levels (`-- autotest`). `bolt run --json`
+also gives the cart's speed and boost at the end (`Watch`).
 
 ## For testing
 
@@ -84,11 +107,11 @@ Words after `--` change how the game runs:
 
 | Word | Effect |
 |---|---|
-| `autotest` | Every screen for a moment, then a bot drives all eight levels with fixed time steps, printing one line per level (delivered or failed, cargo kept, time, medal, frames), the level complete or failed screen after each, the ending, and an upgrade bench: each upgrade step measured on a test track (drag strip time and speed, how far up a steepening hill, the glass box's jolt and the floor's rebound after a drop). Never reads or writes the save files. About 5 seconds. |
+| `autotest` | Every screen for a moment, then a bot drives all eight levels with fixed time steps, printing one line per level (delivered or failed, cargo kept, time, medal, frames), the level complete or failed screen after each, the ending, and an upgrade bench: each upgrade step measured on a test track (drag strip time and speed, how far up a steepening hill, the glass box's jolt and the floor's rebound after a drop). Never reads or writes the saved settings and progress. About 5 seconds. |
 | `quick` | With `autotest`: each level only driven for 4 seconds (`level N opened`); no bench |
 | `shots` | Saves screenshots (BMP) of every screen and level into `samples/blitz/games/cargo-hill/shots/` |
 | `level N` | Starts level N at once (with `autotest`: only that level) |
-| `nosave` | Never write the save files |
+| `nosave` | Never read or write the saved settings and progress |
 
 ```
 dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/cargo-hill/main.bb --mute --no-wait -- autotest
@@ -101,12 +124,12 @@ the runner: `dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests Car
 ## Files
 
 - `main.bb`: start-up, the command line, the main loop and the self-test.
-- `src/globals.bb`: constants, types, shared state. `src/save.bb`: the settings and progress files.
+- `src/globals.bb`: constants, types, shared state. `src/save.bb`: the settings and progress, as preferences.
 - `src/gfx.bb`: the pictures (and the night's dithered darkness). `src/audio.bb`: sounds, the engine hum, music.
 - `src/cart.bb`: the cart's bodies, joints and springs, the engine, the brakes, tilting.
 - `src/world.bb`: building the ground and its pieces (jumps, bridges, see-saws, logs, coins), the scenery, drawing.
 - `src/levels.bb`: the eight levels and the bench's test track. `src/play.bb`: one frame of play, cargo, coins,
   camera, HUD, medals, the bot and the upgrade bench.
-- `src/ui.bb`, `src/screens.bb`: fonts, menus and every screen.
+- `src/ui.bb`, `src/screens.bb`: fonts, the GUI's look and helpers, and every screen. `theme.txt`: the GUI's look.
 - `devtest.bb`: a harness for tuning: `-- <level> <frames> <shot every> <upgrade>` plays one level with the bot and
   traces position, speed, angle and cargo to stderr; level 50 runs the upgrade bench.

@@ -1,4 +1,7 @@
 ; screens.bb - one update function per state: it reads the keys, changes state, and draws the frame.
+;
+; The menus use Bolt's GUI: each frame a screen draws its panels between GuiBegin and GuiEnd, and a button answers in
+; the frame it is pressed. Up and Down move between the controls, Enter presses, and GuiBack() is Esc.
 
 Global LoadStep
 
@@ -22,14 +25,12 @@ Function UpdateLoading()
 	LoadStep = LoadStep + 1
 	done = BuildStep(LoadStep)
 	Cls
-	Color 200, 200, 210
-	CentreText(GraphicsHeight() / 2 - 20, "Loading")
-	w = GraphicsWidth() / 2
-	x = (GraphicsWidth() - w) / 2
-	Color 80, 80, 100
-	Rect x, GraphicsHeight() / 2, w, 12, False
-	Color 255, 220, 90
-	Rect x + 2, GraphicsHeight() / 2 + 2, (w - 4) * Clamp(LoadStep, 0, 4) / 4, 8, True
+	GuiBegin
+	GuiPanel "loading", 0, 0, 320, 120, "center"
+		GuiLabel "Loading", "muted"
+		GuiProgress Clamp(LoadStep, 0, 4) / 4.0
+	GuiEndPanel
+	GuiEnd
 	If done
 		If AutoTest
 			StartRound()
@@ -42,100 +43,78 @@ Function UpdateLoading()
 End Function
 
 Function UpdateMenu()
-	If Pressed(KEY_UP) Then MenuChoice = MenuChoice - 1
-	If Pressed(KEY_DOWN) Then MenuChoice = MenuChoice + 1
-	MenuChoice = Clamp(MenuChoice, 1, 4)
-	If Pressed(KEY_ENTER) Or Pressed(KEY_SPACE)
-		Select MenuChoice
-			Case 1 : StartRound() : GoTo_State(ST_PLAY)
-			Case 2 : GoTo_State(ST_SETTINGS)
-			Case 3 : GoTo_State(ST_CREDITS)
-			Case 4 : GoTo_State(ST_QUIT)
-		End Select
-		Return
-	EndIf
-	If Pressed(KEY_ESC) Then GoTo_State(ST_QUIT) : Return
-
 	Cls
-	Color 255, 220, 90
-	CentreText(120, GAME_TITLE)
-	y = 220
-	MenuLine(y, "Play", MenuChoice = 1)
-	MenuLine(y + 30, "Settings", MenuChoice = 2)
-	MenuLine(y + 60, "Credits", MenuChoice = 3)
-	MenuLine(y + 90, "Quit", MenuChoice = 4)
-	Color 120, 120, 140
-	If BestFrames > 0 Then CentreText(y + 150, "Best time: " + FramesText(BestFrames))
-	CentreText(GraphicsHeight() - 30, "Up/Down to choose, Enter to select, Esc to quit")
+	GuiKeys 1
+	GuiBegin
+	GuiPanel "menu", 0, 0, 320, 300, "center"
+		GuiLabel GAME_TITLE, "title"
+		If BestFrames() > 0 Then GuiLabel "Best time: " + FramesText(BestFrames()), "muted" Else GuiLabel "Collect every coin", "muted"
+		If GuiButton("Play", "primary") Then StartRound() : GoTo_State(ST_PLAY)
+		If GuiButton("Settings") Then GoTo_State(ST_SETTINGS)
+		If GuiButton("Credits") Then GoTo_State(ST_CREDITS)
+		If GuiButton("Quit", "danger") Then GoTo_State(ST_QUIT)
+	GuiEndPanel
+	GuiEnd
+	If GuiBack() Then GoTo_State(ST_QUIT)
 End Function
 
 Function UpdateSettings()
-	If Pressed(KEY_UP) Then SettingChoice = SettingChoice - 1
-	If Pressed(KEY_DOWN) Then SettingChoice = SettingChoice + 1
-	SettingChoice = Clamp(SettingChoice, 1, 4)
-	change = Pressed(KEY_RIGHT) - Pressed(KEY_LEFT)
-	If Pressed(KEY_ENTER) Or Pressed(KEY_SPACE) Then change = 1
-	sizeBefore = SetSize : fullBefore = SetFullscreen
-	If change <> 0
-		Select SettingChoice
-			Case 1 : SetSize = Clamp(SetSize + change, 1, SIZE_COUNT)
-			Case 2 : SetFullscreen = Not SetFullscreen
-			Case 3 : SetDifficulty = Clamp(SetDifficulty + change, 1, 3)
-			Case 4 : change = 0 : GoTo_State(ST_MENU)
-		End Select
-		SaveSettings()
-	EndIf
-	If Pressed(KEY_ESC) Then GoTo_State(ST_MENU)
-	If SetSize <> sizeBefore Or SetFullscreen <> fullBefore
+	Cls
+	GuiKeys 1
+	reopen = False
+	GuiBegin
+	GuiPanel "settings", 0, 0, 380, 290, "center"
+		GuiLabel "Settings", "title"
+		; Each button shows the saved value and, pressed, saves the next one (wrapping round).
+		If GuiButton("Window size: " + SizeW(WindowSize()) + " x " + SizeH(WindowSize()) + "##size")
+			SetPref "size", Int(Wrap(WindowSize(), 0, SIZE_COUNT)) + 1
+			reopen = True
+		EndIf
+		full = GuiCheckBox("Fullscreen", Fullscreen())
+		If full <> Fullscreen() Then SetPref "fullscreen", full : reopen = True
+		If GuiButton("Difficulty: " + DifficultyName(Difficulty()) + "##difficulty")
+			SetPref "difficulty", Int(Wrap(Difficulty(), 0, 3)) + 1
+		EndIf
+		back = GuiButton("Back", "primary")
+	GuiEndPanel
+	GuiEnd
+	If back Or GuiBack() Then GoTo_State(ST_MENU)
+	If reopen
 		; A new window frees the 3D world: build it again.
 		OpenDisplay()
 		GoTo_State(ST_LOADING)
-		Return
 	EndIf
-
-	Cls
-	Color 255, 220, 90
-	CentreText(120, "Settings")
-	y = 220
-	MenuLine(y, "Window size: " + SizeW(SetSize) + " x " + SizeH(SetSize), SettingChoice = 1)
-	If SetFullscreen Then f$ = "on" Else f$ = "off"
-	MenuLine(y + 30, "Fullscreen: " + f, SettingChoice = 2)
-	MenuLine(y + 60, "Difficulty: " + DifficultyName(SetDifficulty), SettingChoice = 3)
-	MenuLine(y + 90, "Back", SettingChoice = 4)
-	Color 120, 120, 140
-	CentreText(GraphicsHeight() - 30, "Left/Right to change, Esc to go back")
 End Function
 
 Function UpdateCredits()
-	If Pressed(KEY_ESC) Or Pressed(KEY_ENTER) Or Pressed(KEY_SPACE) Then GoTo_State(ST_MENU) : Return
 	Cls
-	Color 255, 220, 90
-	CentreText(100, "Credits")
-	Color 200, 200, 210
-	Restore CreditLines
-	y = 160
-	Repeat
-		Read l$
-		If l = "-" Then Exit
-		CentreText(y, l)
-		y = y + 20
-	Forever
-	Color 120, 120, 140
-	CentreText(GraphicsHeight() - 30, "Esc to go back")
+	GuiKeys 1
+	GuiBegin
+	GuiPanel "credits", 0, 0, 380, 260, "center"
+		GuiLabel "Credits", "title"
+		Restore CreditLines
+		Repeat
+			Read l$
+			If l = "-" Then Exit
+			GuiLabel l
+		Forever
+		back = GuiButton("Back", "primary")
+	GuiEndPanel
+	GuiEnd
+	If back Or GuiBack() Then GoTo_State(ST_MENU)
 End Function
 
 ; The same lines as CREDITS.md: add every third-party asset to both.
 .CreditLines
 Data GAME_TITLE
-Data ""
 Data "Code: you"
 Data "Made with Bolt3D"
 Data "No third-party assets yet"
 Data "-"
 
 Function UpdatePlay()
+	; Esc pauses. The pause menu opens next frame, so it does not take this Esc as its own Back.
 	If (Not AutoTest) And Pressed(KEY_ESC)          ; Not covers everything after it: (Not a) And b
-		PauseChoice = 1
 		GoTo_State(ST_PAUSE)
 		Return
 	EndIf
@@ -153,10 +132,7 @@ Function UpdatePlay()
 
 	If CoinsLeft = 0
 		Print "won at frame " + PlayFrames
-		If BestFrames = 0 Or PlayFrames < BestFrames
-			BestFrames = PlayFrames
-			SaveSettings()
-		EndIf
+		SaveBest(PlayFrames)
 		GoTo_State(ST_WON)
 	ElseIf PlayFrames >= TimeLimit
 		Print "time up at frame " + PlayFrames + ", " + CoinsLeft + " coins left"
@@ -164,35 +140,36 @@ Function UpdatePlay()
 	EndIf
 
 	RenderWorld
+	; The HUD leaves the keys to the game.
+	GuiKeys 0
+	GuiBegin
 	DrawHud()
+	GuiEnd
 End Function
 
+; The coins and the clock, in two panels at the top. Call it between GuiBegin and GuiEnd.
 Function DrawHud()
-	Color 255, 255, 255
-	Text 12, 10, "Coins: " + (COIN_COUNT - CoinsLeft) + " / " + COIN_COUNT
+	GuiPanel "coins", 12, 12, 180, 56
+		GuiLabel "Coins: " + (COIN_COUNT - CoinsLeft) + " / " + COIN_COUNT
+	GuiEndPanel
 	left = TimeLimit - PlayFrames
-	If left < 600 Then Color 255, 120, 90
-	t$ = "Time: " + FramesText(left)
-	Text GraphicsWidth() - 12 - StringWidth(t), 10, t
+	GuiPanel "clock", 12, 12, 180, 56, "top-right"
+		If left < 600 Then GuiLabel "Time: " + FramesText(left), "warn" Else GuiLabel "Time: " + FramesText(left)
+	GuiEndPanel
 End Function
 
 Function UpdatePause()
-	If Pressed(KEY_UP) Then PauseChoice = 1
-	If Pressed(KEY_DOWN) Then PauseChoice = 2
-	If Pressed(KEY_ESC) Then GoTo_State(ST_PLAY) : Return
-	If Pressed(KEY_ENTER) Or Pressed(KEY_SPACE)
-		If PauseChoice = 1 Then GoTo_State(ST_PLAY) Else GoTo_State(ST_MENU)
-		Return
-	EndIf
 	RenderWorld
+	GuiKeys 1
+	GuiBegin
 	DrawHud()
-	y = GraphicsHeight() / 4
-	Color 20, 25, 40
-	Rect GraphicsWidth() / 2 - 160, y - 20, 320, 100, True
-	Color 255, 220, 90
-	CentreText(y, "Paused")
-	MenuLine(y + 30, "Resume", PauseChoice = 1)
-	MenuLine(y + 55, "Back to the menu", PauseChoice = 2)
+	GuiPanel "pause", 0, 0, 300, 190, "center"
+		GuiLabel "Paused", "title"
+		If GuiButton("Resume", "primary") Then GoTo_State(ST_PLAY)
+		If GuiButton("Back to the menu") Then GoTo_State(ST_MENU)
+	GuiEndPanel
+	GuiEnd
+	If State = ST_PAUSE And GuiBack() Then GoTo_State(ST_PLAY)
 End Function
 
 ; Won or lost: the result over the frozen world, then back to the menu.
@@ -201,25 +178,23 @@ Function UpdateResult()
 		If StateFrame > 60
 			AutoTestWon = (State = ST_WON)
 			GoTo_State(ST_QUIT)
+			Return
 		EndIf
-	ElseIf StateFrame > 30 And (Pressed(KEY_ENTER) Or Pressed(KEY_SPACE) Or Pressed(KEY_ESC))
-		GoTo_State(ST_MENU)
-		Return
 	EndIf
 	RenderWorld
+	GuiKeys 1
+	GuiBegin
 	DrawHud()
-	y = GraphicsHeight() / 4
-	Color 20, 25, 40
-	Rect GraphicsWidth() / 2 - 160, y - 20, 320, 70, True
-	If State = ST_WON
-		Color 255, 220, 90
-		CentreText(y, "All coins in " + FramesText(PlayFrames) + "!")
-	Else
-		Color 255, 120, 90
-		CentreText(y, "Time is up")
-	EndIf
-	Color 200, 200, 210
-	CentreText(y + 26, "Enter to go back to the menu")
+	GuiPanel "result", 0, 0, 340, 140, "center"
+		If State = ST_WON
+			GuiLabel "All coins in " + FramesText(PlayFrames) + "!", "title"
+		Else
+			GuiLabel "Time is up", "title"
+		EndIf
+		back = GuiButton("Back to the menu", "primary")
+	GuiEndPanel
+	GuiEnd
+	If (back Or GuiBack()) And StateFrame > 30 And (Not AutoTest) Then GoTo_State(ST_MENU)
 End Function
 
 ; Frames (60 a second) as seconds with one decimal.

@@ -11,6 +11,7 @@ End Type
 
 Global Camera, Light, Floor, Player
 Global CoinsLeft, PlayFrames, TimeLimit
+Global CamX#, CamZ#
 
 ; Builds one part of the world per call, so the loading screen can show its progress. Returns True when done.
 Function BuildStep(stepNumber)
@@ -76,25 +77,25 @@ Function StartRound()
 	CoinsLeft = COIN_COUNT
 	PlayFrames = 0
 	; 60 frames a second: 50, 40 or 30 seconds.
-	TimeLimit = (60 - SetDifficulty * 10) * 60
+	TimeLimit = (60 - Difficulty() * 10) * 60
+	; The camera starts where it will follow to.
+	CamX = 0 : CamZ = -Tweak("camera/back", 12, 6, 24)
 End Function
 
 ; One frame of play: move, take coins, follow with the camera. dx, dz are -1, 0 or 1.
 Function StepWorld(dx, dz)
-	speed# = 0.15
+	; Tuning: bolt run main.bb --tweak player/speed=0.25 (bolt help tweak).
+	speed# = Tweak("player/speed", 0.15, 0.05, 0.4)
 	TranslateEntity Player, dx * speed, 0, dz * speed
-	x# = EntityX(Player) : z# = EntityZ(Player)
-	If x < -ARENA + 1 Then x = -ARENA + 1
-	If x > ARENA - 1 Then x = ARENA - 1
-	If z < -ARENA + 1 Then z = -ARENA + 1
-	If z > ARENA - 1 Then z = ARENA - 1
+	x# = Clamp(EntityX(Player), -ARENA + 1, ARENA - 1)
+	z# = Clamp(EntityZ(Player), -ARENA + 1, ARENA - 1)
 	PositionEntity Player, x, 1, z
 	TurnEntity Player, dz * 8, 0, -dx * 8, True     ; roll the ball the way it goes
 
 	For c.Coin = Each Coin
 		If Not c\taken
 			TurnEntity c\entity, 0, 3, 0, True     ; spin about the world's up axis
-			If EntityDistance(Player, c\entity) < 1.4
+			If EntityDistance(Player, c\entity) < Tweak("coin/reach", 1.4, 0.8, 3)
 				c\taken = True
 				HideEntity c\entity
 				CoinsLeft = CoinsLeft - 1
@@ -103,7 +104,10 @@ Function StepWorld(dx, dz)
 		EndIf
 	Next
 
-	PositionEntity Camera, EntityX(Player), 14, EntityZ(Player) - 12
+	; The camera trails the ball: it covers half the distance to its place every 0.15 s, at any frame rate.
+	CamX = Damp(CamX, EntityX(Player), 0.15, 1.0 / 60)
+	CamZ = Damp(CamZ, EntityZ(Player) - Tweak("camera/back", 12, 6, 24), 0.15, 1.0 / 60)
+	PositionEntity Camera, CamX, Tweak("camera/height", 14, 6, 30), CamZ
 	PointEntity Camera, Player
 	PlayFrames = PlayFrames + 1
 End Function

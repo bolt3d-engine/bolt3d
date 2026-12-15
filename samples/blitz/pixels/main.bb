@@ -43,7 +43,7 @@ Function Fill(buf, pattern, t)
 					r = v : g = wave(v) : b = 255 - v
 				Default           ; rings around the centre
 					dx = x - W / 2 : dy = y - H / 2
-					v = (Int(Sqr(dx * dx + dy * dy)) * 4 - t * 3) And 255
+					v = (Int(Dist(0, 0, dx, dy)) * 4 - t * 3) And 255
 					r = wave(v) : g = wave((v + 85) And 255) : b = wave((v + 170) And 255)
 			End Select
 			WritePixelFast x, y, (r Shl 16) Or (g Shl 8) Or b, buf

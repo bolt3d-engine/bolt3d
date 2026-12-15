@@ -246,16 +246,6 @@ Function Spline#(p0#,p1#,p2#,p3#,t#)
 	Return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t)
 End Function
 
-Function Limit#(v#,low#,high#)
-	If v<low Then Return low
-	If v>high Then Return high
-	Return v
-End Function
-
-Function Mix#(a#,b#,t#)
-	Return a+(b-a)*t
-End Function
-
 ; ---------------------------------------------------------------- the ground's numbers
 
 Function ReadGround()
@@ -303,14 +293,14 @@ End Function
 
 ; the ground's height at a place
 Function GroundY#(x#,z#)
-	Local c#=Limit(x/CELL+96,0,191.999), r#=Limit(96-z/CELL,0,191.999)
+	Local c#=Clamp(x/CELL+96,0,191.999), r#=Clamp(96-z/CELL,0,191.999)
 	Local ci=Floor(c), ri=Floor(r)
 	Local fc#=c-ci, fr#=r-ri
-	Return Mix(Mix(ground(ci,ri),ground(ci+1,ri),fc),Mix(ground(ci,ri+1),ground(ci+1,ri+1),fc),fr)
+	Return Lerp(Lerp(ground(ci,ri),ground(ci+1,ri),fc),Lerp(ground(ci,ri+1),ground(ci+1,ri+1),fc),fr)
 End Function
 
 Function LayerAt#(which,x#,z#)
-	Local ci=Limit(x/CELL+96,0,192), ri=Limit(96-z/CELL,0,192)     ; the nearest grid point: a float put in an integer is rounded
+	Local ci=Clamp(x/CELL+96,0,192), ri=Clamp(96-z/CELL,0,192)     ; the nearest grid point: a float put in an integer is rounded
 	Return layer(which,ci,ri)
 End Function
 
@@ -344,7 +334,7 @@ Function ReadPaths()
 	caveX(64)=caveControl(8,0) : caveZ(64)=caveControl(8,1) : caveW(64)=caveControl(8,2) : caveH(64)=caveControl(8,3)
 	caveRun(0)=0
 	For k=1 To 64
-		caveRun(k)=caveRun(k-1)+Sqr((caveX(k)-caveX(k-1))^2+(caveZ(k)-caveZ(k-1))^2)
+		caveRun(k)=caveRun(k-1)+Dist(caveX(k-1),caveZ(k-1),caveX(k),caveZ(k))
 	Next
 
 	Restore BrookPath
@@ -399,7 +389,7 @@ End Function
 
 ; the cave floor's height: flat, with the pool's bowl
 Function CaveFloorY#(x#,z#)
-	Local d#=Sqr((x-poolX)^2+(z-poolZ)^2)
+	Local d#=Dist(x,z,poolX,poolZ)
 	If d<POOL_R Then Return CAVE_FLOOR-0.9*(0.5+0.5*Cos(d/POOL_R*180))
 	Return CAVE_FLOOR
 End Function
@@ -432,10 +422,10 @@ End Function
 
 ; the point of the cave's axis at ring r (a number with a fraction); in wallX, wallZ
 Function CaveAxis(r#)
-	r=Limit(r,0,63.999)
+	r=Clamp(r,0,63.999)
 	Local i=Floor(r)
-	wallX=Mix(caveX(i),caveX(i+1),r-i)
-	wallZ=Mix(caveZ(i),caveZ(i+1),r-i)
+	wallX=Lerp(caveX(i),caveX(i+1),r-i)
+	wallZ=Lerp(caveZ(i),caveZ(i+1),r-i)
 End Function
 
 ; How far into the cave a point is, counted in rings past the mouth: 0 outside the cave and at its mouth, rising
@@ -458,19 +448,13 @@ Function CaveInto#(x#,y#,z#)
 		dx=caveX(s+1)-caveX(s) : dz=caveZ(s+1)-caveZ(s)
 		t=((x-caveX(s))*dx+(z-caveZ(s))*dz)/(dx*dx+dz*dz)
 	EndIf
-	t=Limit(t,0,1)
-	side=Sqr((x-caveX(s)-dx*t)^2+(z-caveZ(s)-dz*t)^2)
+	t=Clamp(t,0,1)
+	side=Dist(x,z,caveX(s)+dx*t,caveZ(s)+dz*t)
 	; the walls bulge to 1.25 times the ring's half width at most
-	inside=Limit((Mix(caveW(s),caveW(s+1),t)*1.25+1.5-side)/1.5,0,1)
+	inside=Clamp((Lerp(caveW(s),caveW(s+1),t)*1.25+1.5-side)/1.5,0,1)
 	; ... and its roof is 1.55 times the ring's half height above the floor at most
-	inside=inside*Limit(y-(CAVE_FLOOR-1.5),0,1)*Limit(CAVE_FLOOR+1.55*Mix(caveH(s),caveH(s+1),t)+1-y,0,1)
-	Return inside*Limit(s+t-RING_MOUTH,0,INTO_HALL)
-End Function
-
-; 0 up to a, 1 from b on, rising smoothly between
-Function Smooth#(a#,b#,x#)
-	Local t#=Limit((x-a)/(b-a),0,1)
-	Return t*t*(3-2*t)
+	inside=inside*Clamp(y-(CAVE_FLOOR-1.5),0,1)*Clamp(CAVE_FLOOR+1.55*Lerp(caveH(s),caveH(s+1),t)+1-y,0,1)
+	Return inside*Clamp(s+t-RING_MOUTH,0,INTO_HALL)
 End Function
 
 ; ---------------------------------------------------------------- sky and sea
@@ -489,9 +473,9 @@ Function SkyFace(file$,x0#,y0#,z0#,x1#,y1#,z1#,x2#,y2#,z2#,x3#,y3#,z3#)
 	For j=0 To 8
 		For i=0 To 8
 			u=i/8.0 : v=j/8.0
-			x=Mix(Mix(x0,x1,u),Mix(x3,x2,u),v) : y=Mix(Mix(y0,y1,u),Mix(y3,y2,u),v) : z=Mix(Mix(z0,z1,u),Mix(z3,z2,u),v)
+			x=Lerp(Lerp(x0,x1,u),Lerp(x3,x2,u),v) : y=Lerp(Lerp(y0,y1,u),Lerp(y3,y2,u),v) : z=Lerp(Lerp(z0,z1,u),Lerp(z3,z2,u),v)
 			l=Sqr(x*x+y*y+z*z)
-			a=ACos(Limit((x*px+y*py+z*pz)/l,-1,1))
+			a=ACos(Clamp((x*px+y*py+z*pz)/l,-1,1))
 			a=a/PAINTED_SUN_WIDTH
 			shade=1-PAINTED_SUN_DIM*Exp(-a*a)
 			a=ASin(y/l)/HORIZON_WIDTH                    ; and the pack's pale band along the horizon, all round
@@ -676,19 +660,19 @@ Function GroundLayer(mesh,which,brush)
 					Case -1
 						; wet sand is darker, and the deeper the sea bed lies the more it takes the colour of deep water
 						shade=255
-						If ground(c,r)<0.5 Then shade=255-60*Limit((0.5-ground(c,r))/0.6,0,1)
-						a=Limit((-ground(c,r)-0.8)/10.0,0,1)
-						v0=GroundVertex(s,c,r,1,Mix(shade,DEEP_R,a),Mix(shade,DEEP_G,a),Mix(shade,DEEP_B,a))
+						If ground(c,r)<0.5 Then shade=255-60*Clamp((0.5-ground(c,r))/0.6,0,1)
+						a=Clamp((-ground(c,r)-0.8)/10.0,0,1)
+						v0=GroundVertex(s,c,r,1,Lerp(shade,DEEP_R,a),Lerp(shade,DEEP_G,a),Lerp(shade,DEEP_B,a))
 					Case 2
-						shade=255*Limit(-ground(c,r)/1.2,0,1)*Limit((ground(c,r)+10.5)/3.0,0,1)
+						shade=255*Clamp(-ground(c,r)/1.2,0,1)*Clamp((ground(c,r)+10.5)/3.0,0,1)
 						v0=GroundVertex(s,c,r,1,shade,shade,shade)
 					Case 3
 						; strongest just under the waterline, gone 0.2 m above and below it
-						v0=GroundVertex(s,c,r,0.6*Limit(1-Abs(ground(c,r)+0.06)/0.2,0,1),255,255,255)
+						v0=GroundVertex(s,c,r,0.6*Clamp(1-Abs(ground(c,r)+0.06)/0.2,0,1),255,255,255)
 					Case 1
 						; rock, darker and browner round the volcano's crater
-						a=Smooth(VOLCANO_RIM+4,VOLCANO_RIM+16,Sqr(((c-96)*CELL-VOLCANO_X)^2+((96-r)*CELL-VOLCANO_Z)^2))
-						v0=GroundVertex(s,c,r,layer(1,c,r),Mix(128,255,a),Mix(112,255,a),Mix(100,255,a))
+						a=SmoothStep(VOLCANO_RIM+4,VOLCANO_RIM+16,Dist((c-96)*CELL,(96-r)*CELL,VOLCANO_X,VOLCANO_Z))
+						v0=GroundVertex(s,c,r,layer(1,c,r),Lerp(128,255,a),Lerp(112,255,a),Lerp(100,255,a))
 					Case 4
 						; the volcano's loose stones, a darker, ashen grey
 						v0=GroundVertex(s,c,r,layer(3,c,r),132,124,118)
@@ -959,7 +943,7 @@ Function MakeCaveThings()
 			a=k*7.5
 			x0=poolX+Cos(a)*POOL_R*j/10 : z0=poolZ+Sin(a)*POOL_R*j/10
 			v=AddVertex(s,x0,POOL_LEVEL,z0,x0,-z0)
-			VertexColor s,v,70,105,100,Limit((POOL_LEVEL-CaveFloorY(x0,z0)-0.05)/0.15,0,1)
+			VertexColor s,v,70,105,100,Clamp((POOL_LEVEL-CaveFloorY(x0,z0)-0.05)/0.15,0,1)
 			VertexNormal s,v,0,1,0
 		Next
 	Next
@@ -1115,9 +1099,9 @@ Function BrookStretch(start,finish)
 			bx=brookX(final)+dx/l*1.5*(i-final) : by=brookY(final)-0.01 : bz=brookZ(final)+dz/l*1.5*(i-final)
 		EndIf
 		half=0.6
-		If i>=brookOutside Then half=1.0+0.25*Limit(i-(final-2),0,SEA_ROWS+2)     ; it spreads out into the sea
+		If i>=brookOutside Then half=1.0+0.25*Clamp(i-(final-2),0,SEA_ROWS+2)     ; it spreads out into the sea
 		If i>start
-			If i<=final Then run=run+Sqr((brookX(i)-brookX(i-1))^2+(brookZ(i)-brookZ(i-1))^2) Else run=run+1.5
+			If i<=final Then run=run+Dist(brookX(i-1),brookZ(i-1),brookX(i),brookZ(i)) Else run=run+1.5
 		EndIf
 		fade=1
 		If i>final-2 Then fade=1-(i-(final-2))/(SEA_ROWS+2.0)
@@ -1344,7 +1328,7 @@ Function MakeVolcano(palm,a,b,c)
 	LockBuffer TextureBuffer(tex)
 	For y0=0 To 63
 		For x0=0 To 63
-			d=Limit(1-Sqr((x0-31.5)^2+(y0-31.5)^2)/31.5,0,1)
+			d=Clamp(1-Dist(x0,y0,31.5,31.5)/31.5,0,1)
 			WritePixelFast x0,y0,(Int(255*d*Sqr(d)) Shl 24)+$FFFFFF,TextureBuffer(tex)
 		Next
 	Next
@@ -1367,7 +1351,7 @@ Function UpdateSteam(t#)
 		a=(t/WISP_TIME+k*1.0/WISPS) Mod 1.0
 		PositionEntity wisp(k),wispX+a*a*14+0.8*Sin(t*23+k*71),wispY+1+a*26,wispZ+a*a*5+0.8*Sin(t*19+k*53)
 		ScaleSprite wisp(k),1.2+a*5,1.2+a*5
-		EntityAlpha wisp(k),0.75*Smooth(0,0.12,a)*(1-Smooth(0.3,1,a))
+		EntityAlpha wisp(k),0.75*SmoothStep(0,0.12,a)*(1-SmoothStep(0.3,1,a))
 	Next
 End Function
 
@@ -1446,7 +1430,7 @@ Function MakeShallows()
 		If k Mod 5=0 Then x=boatX+Cos(a)*d*0.35 : z=boatZ+Sin(a)*d*0.35
 		KeepOffDisco x,z,0.6 : x=wallX : z=wallZ
 		sc=Rnd(0.6,1.5)
-		If GroundY(x,z)>-sc*1.5-0.2 Then sc=Limit((-GroundY(x,z)-0.15)/1.5,0.05,1.5)   ; it stays under water
+		If GroundY(x,z)>-sc*1.5-0.2 Then sc=Clamp((-GroundY(x,z)-0.15)/1.5,0.05,1.5)   ; it stays under water
 		ScaleEntity e,sc,sc,sc
 		PositionEntity e,x,GroundY(x,z)-0.03,z
 		RotateEntity e,0,Rnd(0,360),0
@@ -1589,7 +1573,7 @@ Function StoneGrain()
 			u=u*u*(3-2*u) : w=w*w*(3-2*w)
 			a=Jitter((j Mod 8)*8+(i Mod 8)) : b=Jitter((j Mod 8)*8+((i+1) Mod 8))
 			c=Jitter(((j+1) Mod 8)*8+(i Mod 8)) : d=Jitter(((j+1) Mod 8)*8+((i+1) Mod 8))
-			g=128+(Mix(Mix(a,b,u),Mix(c,d,u),w)-0.5)*36+(Jitter(y*128+x+7000)-0.5)*14
+			g=128+(Lerp(Lerp(a,b,u),Lerp(c,d,u),w)-0.5)*36+(Jitter(y*128+x+7000)-0.5)*14
 			WritePixelFast x,y,$FF000000+g*$10101,buffer
 		Next
 	Next
@@ -1624,7 +1608,7 @@ Function MakeRoundStone(v,kind,grey,bumps,wet)
 		VertexTexCoords s,k,px*0.7+v*0.31,pz*0.7+py*0.35+v*0.17   ; the picture laid on from above: no pinch at the poles
 		l=Sqr((x/sx)^2+(y/sy)^2+(z/sz)^2)
 		VertexNormal s,k,x/sx/l,y/sy/l,z/sz/l
-		w=1-0.4*Limit((0.15-y)/0.6,0,1)                             ; wet, and so darker, low down
+		w=1-0.4*Clamp((0.15-y)/0.6,0,1)                             ; wet, and so darker, low down
 		VertexColor s,k,cr*tone*w,cg*tone*w,cb*tone*w
 	Next
 	roundStoneTop(kind+v)=top*0.5
@@ -1653,7 +1637,7 @@ End Function
 ; textures and the finish MakeRoundStone gives that kind, by the first stone laid there
 Function StoneMesh(kind,x#,z#)
 	Local cx=Floor(x/STONE_CELL)+STONE_CELLS/2, cz=Floor(z/STONE_CELL)+STONE_CELLS/2
-	cx=Limit(cx,0,STONE_CELLS-1) : cz=Limit(cz,0,STONE_CELLS-1)
+	cx=Clamp(cx,0,STONE_CELLS-1) : cz=Clamp(cz,0,STONE_CELLS-1)
 	Local k=kind/ROUND_STONES, c=cz*STONE_CELLS+cx
 	If stoneCellMesh(k,c)=0
 		Local m=CreateMesh()
@@ -1703,7 +1687,7 @@ Function StoneGroup(kind,count,x#,z#,spread#,r#,ceiling#,n)
 		If k>0 Then rr=r*(0.25+0.45*Jitter(n+k*13+4)) : v=2+Floor(Jitter(n+k*13+5)*3.99)
 		If kind=STONE_CAVE Then y=CaveFloorY(px,pz) Else y=GroundY(px,pz)
 		sink=0.25+Jitter(n+k*13+6)*0.15
-		If kind=STONE_SEA And y+rr*2*(1-sink)>ceiling Then rr=Limit((ceiling-y)/(2*(1-sink)),0.03,rr)
+		If kind=STONE_SEA And y+rr*2*(1-sink)>ceiling Then rr=Clamp((ceiling-y)/(2*(1-sink)),0.03,rr)
 		PlaceStone kind+v,rr*2,rr*2,px,y,pz,sink,n+k*13
 	Next
 End Function
@@ -1726,23 +1710,23 @@ Function MakeBrookStones()
 			run=run+l : i=i+1                       ; on to the next stretch between two of the brook's points
 		Else
 			f=(at-run)/l
-			cx=Mix(brookX(i),brookX(i+1),f) : cz=Mix(brookZ(i),brookZ(i+1),f)
-			wy=Mix(brookY(i),brookY(i+1),f)
+			cx=Lerp(brookX(i),brookX(i+1),f) : cz=Lerp(brookZ(i),brookZ(i+1),f)
+			wy=Lerp(brookY(i),brookY(i+1),f)
 			If wy<=0.05 Then Exit                 ; the sea
-			inland=Limit(wy/3.0,0,1)              ; 1 up the brook .. 0 at the sea
+			inland=Clamp(wy/3.0,0,1)              ; 1 up the brook .. 0 at the sea
 			; the bend here: the middle of the chord from 3 points back to 3 points on lies on its inside
 			i0=i-3 : If i0<brookOutside Then i0=brookOutside
 			i1=i+4 : If i1>brookCount-1 Then i1=brookCount-1
 			mx=(brookX(i0)+brookX(i1))/2-cx : mz=(brookZ(i0)+brookZ(i1))/2-cz
 			For side=-1 To 1 Step 2
 				px=dz/l*side : pz=-dx/l*side      ; across, towards this bank
-				outside=Limit(-(px*mx+pz*mz)/1.2,0,1)
+				outside=Clamp(-(px*mx+pz*mz)/1.2,0,1)
 				; where the bank comes up to the water, but no further out than the water's ribbon
 				For edge=1.0 To 1.5 Step 0.05
 					If GroundY(cx+px*edge,cz+pz*edge)>=wy Then Exit
 				Next
 				If edge>1.5 Then edge=1.5         ; (the loop leaves it one step past the end)
-				chance=(0.32+0.45*outside)*Mix(0.5,1,inland)
+				chance=(0.32+0.45*outside)*Lerp(0.5,1,inland)
 				If Jitter(n+5000)<chance
 					; a cluster: one larger stone, a boulder now and then, and pebbles round it
 					count=3+Floor(Jitter(n+5100)*4.99)
@@ -1755,7 +1739,7 @@ Function MakeBrookStones()
 						Else
 							r=0.06+Jitter(n+5400)^2*0.16 : v=2+Floor(Jitter(n+5500)*3.99)
 						EndIf
-						r=r*Mix(0.6,1,inland)
+						r=r*Lerp(0.6,1,inland)
 						x=cx+px*(edge+across)+dx/l*along : z=cz+pz*(edge+across)+dz/l*along
 						top=LayStone(v,r,x,z,0.25+Jitter(n+5700)*0.2,n)
 						If v<2 And r>0.3 And stoneCount<=63
@@ -1768,7 +1752,7 @@ Function MakeBrookStones()
 					; a lone pebble or two
 					For k=0 To Floor(Jitter(n+5900)*1.99)
 						x=cx+px*(edge+(Jitter(n+5300)-0.4)*0.8)+dx/l*(Jitter(n+5200)-0.5) : z=cz+pz*(edge+(Jitter(n+5300)-0.4)*0.8)+dz/l*(Jitter(n+5200)-0.5)
-						LayStone 2+Floor(Jitter(n+5500)*3.99),(0.05+Jitter(n+5400)*0.1)*Mix(0.6,1,inland),x,z,0.3,n
+						LayStone 2+Floor(Jitter(n+5500)*3.99),(0.05+Jitter(n+5400)*0.1)*Lerp(0.6,1,inland),x,z,0.3,n
 						n=n+1
 					Next
 				EndIf
@@ -1843,26 +1827,37 @@ Function MakeIsland(still)
 	; placed by the screen (set here once: every handle of it shares the setting)
 	behind=SceneTexture()
 	TextureCoords behind,2
+	; Splash (main.bb) shows how far the building has come: it takes a few seconds before the first frame
+	Splash "Raising the land",0.0
 	ReadGround
 	ReadPaths
 	SmoothBrook
+	Splash "Lighting the sky",0.1
 	MakeLights
 	MakeSky
 	MakeGround
+	Splash "Filling the sea",0.2
 	MakeSea
+	Splash "Carving the cave",0.3
 	MakeCave
 	MakeStoneShapes
 	MakeCaveThings
+	Splash "Building the hut",0.4
 	MakeHome
 	MakeBrook
+	Splash "Growing the forest",0.5
 	MakeForest
+	Splash "Shaping the beach",0.6
 	MakeShallows
 	MakeBeach
 	MakeBrookStones
+	Splash "Waking the animals",0.7
 	MakeLife
 	Local k
 	For k=0 To 3*ROUND_STONES-1 : HideEntity roundStone(k) : Next
+	Splash "Setting up the party",0.8
 	MakeDisco
+	Splash "Polishing the water",0.85
 	MakeMirrors
 	MakeStory
 End Function
@@ -1969,14 +1964,14 @@ End Function
 ; can, and it is never all dark.
 Function LightIsland(into#)
 	Local n,level#
-	Local day#=1-Smooth(21,22,into)
-	Local dark#=Smooth(6,24,into)             ; daylight seeps a long way down the passage
-	Local mouth#=Smooth(0,6,into)             ; the bright day outside thins over the first rings of the passage
-	AmbientLight Mix(Mix(DAY_R,MOUTH_R,mouth),DARK_R,dark),Mix(Mix(DAY_G,MOUTH_G,mouth),DARK_G,dark),Mix(Mix(DAY_B,MOUTH_B,mouth),DARK_B,dark)
+	Local day#=1-SmoothStep(21,22,into)
+	Local dark#=SmoothStep(6,24,into)             ; daylight seeps a long way down the passage
+	Local mouth#=SmoothStep(0,6,into)             ; the bright day outside thins over the first rings of the passage
+	AmbientLight Lerp(Lerp(DAY_R,MOUTH_R,mouth),DARK_R,dark),Lerp(Lerp(DAY_G,MOUTH_G,mouth),DARK_G,dark),Lerp(Lerp(DAY_B,MOUTH_B,mouth),DARK_B,dark)
 	LightColor sun,SUN_R*day,SUN_G*day,SUN_B*day
-	goldLevel=Smooth(31,INTO_HALL,into)
+	goldLevel=SmoothStep(31,INTO_HALL,into)
 	If goldLevel>0 Then ShowEntity goldLight Else HideEntity goldLight
-	level=Smooth(15,19,into)
+	level=SmoothStep(15,19,into)
 	If level>0 Then ShowEntity bendLight : LightRange bendLight,9*level Else HideEntity bendLight
 
 	; first what goes out (the sun, then in the loop any torch that reached 0), last what comes on (the sun). A torch
@@ -1984,9 +1979,9 @@ Function LightIsland(into#)
 	; (the tour beginning again, a test): the fades themselves never overlap.
 	If day=0 And sunLit Then LightShadows sun,0 : HideEntity sun : sunLit=False
 	For n=0 To TORCHES-1
-		level=Smooth(31.5,INTO_HALL,into)                                  ; by the gold: once the passage torch is out
-		If n=1 Then level=Smooth(22,23.5,into)                             ; by the pool: once the sun is out
-		If n=2 Then level=Smooth(0,3,into)*(1-Smooth(29.5,31.5,into))      ; in the passage
+		level=SmoothStep(31.5,INTO_HALL,into)                                  ; by the gold: once the passage torch is out
+		If n=1 Then level=SmoothStep(22,23.5,into)                             ; by the pool: once the sun is out
+		If n=2 Then level=SmoothStep(0,3,into)*(1-SmoothStep(29.5,31.5,into))      ; in the passage
 		If level=0 And torchLevel(n)>0 Then LightShadows torchLight(n),0 : HideEntity torchLight(n)
 		If level>0 And torchLevel(n)=0 Then ShowEntity torchLight(n) : LightShadows torchLight(n),1
 		torchLevel(n)=level
@@ -2009,17 +2004,17 @@ Function UpdateIsland(cam,t#)
 	islandInto=into
 	islandCamX=x : islandCamZ=z
 	TFormVector 0,0,1,cam,0 : islandCamDX=TFormedX() : islandCamDZ=TFormedZ()
-	islandWet=(1-Smooth(-0.02,0.06,y))*(1-Limit(into,0,1))
+	islandWet=(1-SmoothStep(-0.02,0.06,y))*(1-Clamp(into,0,1))
 	LightIsland into
 
 	; ---- fog and sky: haze towards the horizon above the water, thick blue-green below it, one turning into the
 	; other just under the surface. The far end changes by its reciprocal, so the change looks even; the near end is
 	; a part of the far end, so it is never beyond it (a fog that begins beyond its end turns the picture white).
-	Local far#=1/Mix(1/HAZE_FAR,1/SEA_FAR,islandWet)
+	Local far#=1/Lerp(1/HAZE_FAR,1/SEA_FAR,islandWet)
 	CameraFogMode cam,1
-	CameraFogRange cam,far*Mix(HAZE_NEAR/HAZE_FAR,SEA_NEAR/SEA_FAR,islandWet),far
-	CameraFogColor cam,Mix(HAZE_R,SEA_R,islandWet),Mix(HAZE_G,SEA_G,islandWet),Mix(HAZE_B,SEA_B,islandWet)
-	CameraClsColor cam,Mix(HAZE_R,SEA_R,islandWet),Mix(HAZE_G,SEA_G,islandWet),Mix(HAZE_B,SEA_B,islandWet)
+	CameraFogRange cam,far*Lerp(HAZE_NEAR/HAZE_FAR,SEA_NEAR/SEA_FAR,islandWet),far
+	CameraFogColor cam,Lerp(HAZE_R,SEA_R,islandWet),Lerp(HAZE_G,SEA_G,islandWet),Lerp(HAZE_B,SEA_B,islandWet)
+	CameraClsColor cam,Lerp(HAZE_R,SEA_R,islandWet),Lerp(HAZE_G,SEA_G,islandWet),Lerp(HAZE_B,SEA_B,islandWet)
 	PositionEntity sky,x,y,z
 
 	; ---- water on the move
