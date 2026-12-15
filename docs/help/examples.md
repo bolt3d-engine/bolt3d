@@ -33,6 +33,7 @@ Seven small programs for beginners. Each has a help page that builds it step by 
 - [easing](easing/main.bb): Bolt's maths commands at work: easing curves, two ways of chasing the mouse, a turret that turns the short way, and hills made of noise. (help: examples/easing)
 - [tweaks](tweaks/main.bb): A throw at a hoop whose power, angle, gravity and bounce are tweaks, changed without editing the code; an autotest mode for comparing values. (help: examples/tweaks)
 - [files](files/main.bb): A high-score table written to a file, read back and listed with its folder. (help: examples/files)
+- [gui](gui/main.bb): A title screen, options kept as preferences for the next run, and a HUD with a pause button over a small 3D game; Bolt's GUI commands.
 - [banks](banks/main.bb): A bank of bytes shown as a grid: fill, poke, peek, copy, resize, save and load. (help: examples/banks)
 - [entities](entities/main.bb): Parents and children: a small solar system of pivots. (help: examples/entities)
 - [mesh](mesh/main.bb): A pyramid and a rippling flag built vertex by vertex. (help: examples/mesh)
