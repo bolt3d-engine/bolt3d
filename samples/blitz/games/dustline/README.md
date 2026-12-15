@@ -36,8 +36,8 @@ applies the next time the game starts.
 | Esc | Cancel the tool step; with nothing to cancel, the pause menu |
 
 When the rocket lands a panel asks how many colonists to take (Left/Right or the buttons, Enter or the Take
-button). The game waits for you. In menus: Up/Down or the mouse choose, Enter, Space or a click picks, Left/Right
-change a value, Esc goes back.
+button). The game waits for you. In menus: Up/Down (or Tab) or the mouse choose, Enter, Space or a click picks,
+Left/Right move a volume slider, Esc goes back.
 
 ## The game
 
@@ -81,11 +81,27 @@ Everything that moves in the numbers moves on the screen.
   crates on the second, up to 10. A lamp on a dome is a bed in use.
 - The day passes: long shadows in the morning, night after the rocket has left.
 
-## Settings and save files
+## Settings and the best result
 
-Settings: sound volume, music volume, window size (640 x 480 to 1920 x 1080), shadows (off is faster on a slow computer). They are saved with the best result
-in the game's folder, `samples/blitz/games/dustline/`, as plain text: `settings.cfg` and `best.sav`. A missing or damaged file
-gives the defaults. Neither file is kept in git.
+Settings: sound volume, music volume, window size (640 x 480 to 1920 x 1080), shadows (off is faster on a slow
+computer). They are kept with the best result as Bolt's preferences (`SetPref`, `PrefFloat`, `PrefInt`): in the file
+`.prefs` in the game's folder, or in the player's save folder in a game made with `bolt export`. A missing value, or one
+out of range, gives the default. The file is not kept in git. The test modes neither read nor write it.
+
+The menus are Bolt's GUI (`GuiBegin` ... `GuiEnd`); their look, the navy frames and the Kenney Future lettering of the
+interface art, is the theme file `theme.txt`.
+
+## Tuning
+
+The economy's numbers (prices, costs, wages, production, train speed, the rocket's first offer) are tweaks: change
+one for a single run without editing the code, and let the bots tell what it does to the balance:
+
+```
+dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/dustline/main.bb --headless --fixed-time --tweak cost/wage=20 -- autotest
+```
+
+`bolt check main.bb --tweaks` lists them with their defaults and ranges; a `tweaks.cfg` beside the game keeps values
+for good.
 
 ## Self-test, bots and screenshots
 
@@ -93,7 +109,7 @@ Words after `--` choose how it runs:
 
 | Words | What happens |
 |---|---|
-| `selftest` | Runs the checks on the rules, saving, paths and trains, prints "passed / failed" and ends |
+| `selftest` | Runs the checks on the rules, settings, paths and trains, prints "passed / failed" and ends |
 | `autotest` | Bots play whole games headless, with time driven by a frame counter: the careful bot on seeds 1 to 5, the greedy bot on seeds 1 to 3, the idle bot on seed 1. Prints a line a day and each result, and ends. Saves no screenshots |
 | `autotest quick` | The careful bot plays two days on seed 1, then every screen is shown once and saved into `shots/` (`auto_*` files) and the music is toured |
 | `shots` | Builds a colony by script and saves pictures of the screens and views into `shots/` |
@@ -123,6 +139,7 @@ dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests "Dustline"
   `people.bb` the colonists, `fx.bb` light, shadows, smoke and the time of day; `screens.bb` menus, settings, credits, pause, win and lose;
   `save.bb` settings and best result; `audio.bb` sound and music; `selftest.bb` and `autotest.bb` the checks and
   the bot.
+- `theme.txt`: the menus' look.
 - `media/`: models, interface art, sounds and music (credited in [`CREDITS.md`](CREDITS.md) and in the game's Credits screen).
 
 ## Licence
