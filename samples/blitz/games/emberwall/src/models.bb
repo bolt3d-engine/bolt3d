@@ -77,7 +77,7 @@ Function MakeGlowTex(size, hard#)
 	c# = (size - 1) / 2.0
 	For y = 0 To size - 1
 		For x = 0 To size - 1
-			d# = Sqr((x - c) * (x - c) + (y - c) * (y - c)) / c
+			d# = Dist(x, y, c, c) / c
 			a# = Clamp(1 - d, 0, 1)
 			a = a ^ hard
 			v = Int(a * 255)
@@ -97,7 +97,7 @@ Function MakePuffTex(size, seed)
 	c# = (size - 1) / 2.0
 	For y = 0 To size - 1
 		For x = 0 To size - 1
-			d# = Sqr((x - c) * (x - c) + (y - c) * (y - c)) / c
+			d# = Dist(x, y, c, c) / c
 			n# = Noise(x / 4, y / 4, seed) * 0.5 + Noise(x / 2, y / 2, seed + 7) * 0.3
 			a# = Clamp((1 - d) * 1.6 - n * 0.6, 0, 1)
 			v = Int(a * 255)
@@ -118,7 +118,7 @@ Function MakeRingTex(size)
 	c# = (size - 1) / 2.0
 	For y = 0 To size - 1
 		For x = 0 To size - 1
-			d# = Sqr((x - c) * (x - c) + (y - c) * (y - c)) / c
+			d# = Dist(x, y, c, c) / c
 			a# = Clamp(1 - Abs(d - 0.85) * 8, 0, 1) + Clamp(0.25 - d * 0.25, 0, 0.2)
 			v = Int(Clamp(a, 0, 1) * 255)
 			WritePixelFast x, y, (v Shl 24) Or $FFFFFF, TextureBuffer(t)
@@ -137,7 +137,7 @@ Function MakeScorchTex(size)
 	c# = (size - 1) / 2.0
 	For y = 0 To size - 1
 		For x = 0 To size - 1
-			d# = Sqr((x - c) * (x - c) + (y - c) * (y - c)) / c
+			d# = Dist(x, y, c, c) / c
 			n# = Noise(x / 3, y / 3, 99)
 			a# = Clamp((1 - d) * 1.5 - n * 0.4, 0, 0.85)
 			v = Int(a * 255)

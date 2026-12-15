@@ -81,26 +81,6 @@ Function WindowH(s)
 	Return 720
 End Function
 
-; ---------------------------------------------------------------- maths
-Function Clamp#(v#, lo#, hi#)
-	If v < lo Then Return lo
-	If v > hi Then Return hi
-	Return v
-End Function
-
-Function Lerp#(a#, b#, t#)
-	Return a + (b - a) * t
-End Function
-
-Function Dist2D#(x1#, z1#, x2#, z2#)
-	Return Sqr((x1 - x2) * (x1 - x2) + (z1 - z2) * (z1 - z2))
-End Function
-
-Function Smooth#(t#)
-	t = Clamp(t, 0, 1)
-	Return t * t * (3 - 2 * t)
-End Function
-
 ; ---------------------------------------------------------------- sound
 Const SND_FIREBALL = 1, SND_EXPLODE = 2, SND_BOULDER = 3, SND_WIND = 4, SND_METEOR = 5, SND_ARROW = 6
 Const SND_SWORD = 7, SND_CATAPULT = 8, SND_WALLHIT = 9, SND_GATEHIT = 10, SND_GOBLIN = 11, SND_TROLL = 12
