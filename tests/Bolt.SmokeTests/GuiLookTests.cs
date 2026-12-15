@@ -8,7 +8,7 @@ namespace Bolt.SmokeTests;
 /// states the approved mockup shows, drawn in the dark and the light theme over a dark and a bright game picture (two
 /// of the Island stops), at 1280x720 and, dark only, at 640x480 where one GUI unit is one pixel. The states are forced
 /// with scripted <see cref="GuiInput"/> and a fixed time, so the spinner and the caret stand still. A GUI has one
-/// pointer, so the pressed button is drawn by a second GUI over the first's, in a clear panel at the same place.
+/// pointer, so the pressed button is drawn by a third GUI, over the states GUI, in a clear panel at the same place.
 /// Drawn into a render target of the picture's size; opens the shared window of the "Gpu" collection.
 /// </summary>
 [Collection("Gpu")]

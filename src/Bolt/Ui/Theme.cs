@@ -124,7 +124,8 @@ public sealed class Theme
     static ArgumentException Refused(string key, string reason) => new($"Theme key \"{key}\": {reason}");
 
     /// <summary>A colour property of a control: <c>color</c>, <c>text-color</c>, <c>hover-color</c>,
-    /// <c>pressed-color</c>, <c>border-color</c> or <c>focus-color</c>. A null or empty class is skipped.</summary>
+    /// <c>pressed-color</c>, <c>border-color</c>, <c>focus-color</c>, <c>fill-color</c> or <c>ground-color</c>. A null
+    /// or empty class is skipped.</summary>
     public Color GetColor(string control, string? cls, string property)
     {
         Expect(property, ThemeValues.Kind.Color);
