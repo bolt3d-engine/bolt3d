@@ -1,0 +1,168 @@
+using System.Numerics;
+using Bolt.Ui;
+
+namespace Bolt.Blitz.SmokeTests;
+
+/// <summary>The Gui commands' bridge in a window: frames, the block stack and its errors, the GUI drawn into the back
+/// buffer over the 3D picture, and the host's input in program pixels.</summary>
+[Collection(WindowCollection.Name)]
+[Trait("Category", "Gpu")]
+public sealed class GuiBridgeTests
+{
+    const string Header = "Graphics 640,360,0,2\n";
+
+    [Fact] public void GuiEnd_without_GuiBegin_stops_the_program() =>
+        Assert.Equal("GuiEnd without GuiBegin", Fails("GuiEnd"));
+
+    [Fact] public void GuiBegin_twice_stops_the_program() =>
+        Assert.Equal("GuiBegin without GuiEnd", Fails("GuiBegin : GuiBegin"));
+
+    [Fact] public void A_wrong_end_names_the_open_block() =>
+        Assert.Equal("GuiEndRow, but GuiPanel \"options\" is open",
+            Fails("GuiBegin : GuiPanel \"options\",0,0,100,100 : GuiEndRow"));
+
+    [Fact] public void An_end_with_nothing_open_names_its_block()
+    {
+        Assert.Equal("GuiEndRow without GuiRow", Fails("GuiBegin : GuiEndRow"));
+        Assert.Equal("GuiEndPanel without GuiPanel", Fails("GuiBegin : GuiEndPanel"));
+        Assert.Equal("GuiEndScroll without GuiScroll", Fails("GuiBegin : GuiRow : GuiEndRow : GuiEndScroll"));
+    }
+
+    [Fact] public void An_unclosed_panel_is_named_at_GuiEnd() =>
+        Assert.Equal("GuiPanel \"options\" is not closed", Fails("GuiBegin : GuiPanel \"options\",0,0,100,100 : GuiEnd"));
+
+    [Fact] public void An_unclosed_row_is_named_at_GuiEnd() =>
+        Assert.Equal("GuiRow is not closed",
+            Fails("GuiBegin : GuiPanel \"options\",0,0,100,100 : GuiRow : GuiEnd"));
+
+    /// <summary>Review Focus 2: a program that forgets GuiEnd before Flip.</summary>
+    [Fact] public void Flip_inside_a_GUI_frame_stops_the_program() =>
+        Assert.Equal("GuiBegin without GuiEnd", Fails("GuiBegin : Flip"));
+
+    [Fact] public void A_control_outside_a_frame_stops_the_program()
+    {
+        Assert.Equal("Gui commands need GuiBegin first", Fails("GuiPanel \"p\",0,0,10,10"));
+        Assert.Equal("Gui commands need GuiBegin first", Fails("GuiRow"));
+        Assert.Equal("Gui commands need GuiBegin first", Fails("GuiBegin : GuiEnd : GuiColumn"));
+    }
+
+    [Fact] public void An_unknown_anchor_stops_the_program() =>
+        Assert.Equal("Unknown anchor \"middle\": use top-left, top, top-right, left, center, right, bottom-left, bottom or bottom-right",
+            Fails("GuiBegin : GuiPanel \"p\",0,0,10,10,\"middle\""));
+
+    [Fact] public void Blocks_nest_and_frames_repeat()
+    {
+        var output = GraphicsRun.Run(Header + """
+            For frame = 1 To 3
+                Cls
+                GuiBegin
+                GuiPanel "options", 10, 10, 300, 300, "Center"
+                    GuiRow : GuiEndRow
+                    GuiColumn "muted" : GuiEndColumn
+                    GuiGrid 2 : GuiEndGrid
+                    GuiScroll "list", 100
+                        GuiRow : GuiEndRow
+                    GuiEndScroll
+                GuiEndPanel
+                GuiEnd
+                Flip
+            Next
+            Print "ok"
+            """).Output;
+        Assert.Equal("ok\n", output);
+    }
+
+    [Fact] public void A_panel_is_drawn_over_the_3D_picture()
+    {
+        var output = GraphicsRun.Run("""
+            Graphics3D 640,360,0,2
+            cam = CreateCamera()
+            CameraClsColor cam, 0, 0, 255
+            RenderWorld
+            GuiBegin
+            GuiPanel "p", 0, 0, 200, 100
+            GuiEndPanel
+            GuiEnd
+            Flip
+            Print Hex(ReadPixel(100, 50) And $FFFFFF)
+            Print Hex(ReadPixel(400, 200) And $FFFFFF)
+            """).Output.Split('\n');
+        var panel = Theme.Dark.GetColor("panel", null, "color");
+        float a = panel.A / 255f;
+        var expected = (R: panel.R * a, G: panel.G * a, B: panel.B * a + 255 * (1 - a));
+        int inside = Convert.ToInt32(output[0], 16);
+        Assert.InRange((inside >> 16) & 255, expected.R - 4, expected.R + 4);
+        Assert.InRange((inside >> 8) & 255, expected.G - 4, expected.G + 4);
+        Assert.InRange(inside & 255, expected.B - 4, expected.B + 4);
+        Assert.Equal("000000FF", output[1]);
+    }
+
+    /// <summary>Between GuiBegin and GuiEnd the program draws into an image and waits (a pump point, which presents the
+    /// display drawn so far): GuiEnd still draws the GUI into the back buffer.</summary>
+    [Fact] public void Drawing_elsewhere_and_a_present_inside_a_frame_keep_the_GUI_on_the_back_buffer()
+    {
+        var output = GraphicsRun.Run(Header + """
+            ClsColor 0, 0, 255
+            Cls
+            img = CreateImage(32, 32)
+            GuiBegin
+            GuiPanel "p", 0, 0, 200, 100
+            SetBuffer ImageBuffer(img)
+            ClsColor 255, 0, 0
+            Cls
+            SetBuffer BackBuffer()
+            Delay 40
+            x = MouseX()
+            GuiEndPanel
+            GuiEnd
+            Flip
+            Print Hex(ReadPixel(100, 50) And $FFFFFF)
+            Print Hex(ReadPixel(400, 200) And $FFFFFF)
+            """).Output.Split('\n');
+        Assert.NotEqual("000000FF", output[0]);
+        Assert.Equal("000000FF", output[1]);
+    }
+
+    /// <summary>The pointer the GUI sees is where MouseX and MouseY say it is (program pixels).</summary>
+    [Fact] public void The_pointer_is_in_program_pixels()
+    {
+        var output = GraphicsRun.Run(Header + """
+            MoveMouse 50, 50
+            GuiBegin
+            GuiPanel "p", 40, 40, 100, 100
+            GuiEndPanel
+            GuiEnd
+            Print ProbeGuiWantsMouse()
+            MoveMouse 300, 300
+            GuiBegin
+            GuiPanel "p", 40, 40, 100, 100
+            GuiEndPanel
+            GuiEnd
+            Print ProbeGuiWantsMouse()
+            """, null, typeof(GuiProbe)).Output;
+        Assert.Equal("1\n0\n", output);
+    }
+
+    [Fact] public void A_scripted_input_reaches_the_GUI()
+    {
+        var output = GraphicsRun.Run(Header + """
+            GuiBegin
+            GuiPanel "p", 40, 40, 100, 100
+            GuiEndPanel
+            GuiEnd
+            Print ProbeGuiWantsMouse()
+            """, host => host.GuiInputForTests = input => input with { Pointer = new Vector2(50, 50) },
+            typeof(GuiProbe)).Output;
+        Assert.Equal("1\n", output);
+    }
+
+    static string Fails(string program) => GraphicsRun.Fails(Header + program).BlitzMessage;
+}
+
+/// <summary>Looks at the run's GUI.</summary>
+public static class GuiProbe
+{
+    /// <summary>1 when the GUI wanted the mouse at its last GuiEnd.</summary>
+    [BlitzCommand] public static int ProbeGuiWantsMouse(BlitzRuntime runtime) =>
+        runtime.State<GuiState>().Of(runtime).WantsMouse ? 1 : 0;
+}

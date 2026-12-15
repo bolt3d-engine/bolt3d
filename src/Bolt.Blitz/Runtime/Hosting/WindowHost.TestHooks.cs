@@ -28,6 +28,11 @@ public sealed partial class WindowHost
         set => feed.RealMouseIgnored = value;
     }
 
+    /// <summary>When set, what the GUI reads at each GuiBegin: given the input <see cref="ReadGuiInput"/> read (the pointer
+    /// in program pixels), it returns the input the GUI gets, so a test can script the pointer, keys, typing or the
+    /// gamepad.</summary>
+    internal Func<Bolt.Ui.GuiInput, Bolt.Ui.GuiInput>? GuiInputForTests { get; set; }
+
     /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
     internal void InjectWheel(int notches) => feed.InjectWheel(notches);
 

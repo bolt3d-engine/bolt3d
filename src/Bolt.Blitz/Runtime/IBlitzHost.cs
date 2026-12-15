@@ -35,6 +35,10 @@ public interface IBlitzHost
     int MouseYSpeed();
     int MouseZSpeed();
     void MoveMouse(int x, int y);
+    /// <summary>The input of this frame for the GUI (Bolt's own Gui commands; GuiBegin reads it once per frame), with the
+    /// pointer in program pixels, as MouseX and MouseY give it. It only reads: the program's keys and mouse are not
+    /// consumed. A host without a window gives an empty input (the Gui commands need a window anyway).</summary>
+    Bolt.Ui.GuiInput ReadGuiInput() => default;
     /// <summary>Called once by Run when the program finishes, however it finished; <paramref name="byEnd"/> is true only when
     /// the End command (or the debugger's Quit) stopped it.</summary>
     void ProgramEnded(bool byEnd);

@@ -88,7 +88,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         runtime = run;
-        closed = failed = closeInjected = forceClose = switchScreen = false;
+        closed = failed = closeInjected = forceClose = switchScreen = guiPointerDown = false;
         error = null;
         EndedByEnd = null;
         feed.StartRun(run);
@@ -644,6 +644,31 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     public int MouseXSpeed() { PumpForInput(); return input.MouseXSpeed(); }
     public int MouseYSpeed() { PumpForInput(); return input.MouseYSpeed(); }
     public int MouseZSpeed() { PumpForInput(); return input.MouseZSpeed(); }
+
+    /// <summary>The GUI's input for this frame, read from the window without consuming anything (the program's keys,
+    /// characters and clicks stay where they were), with the pointer where MouseX and MouseY put it, in program pixels.
+    /// While the real mouse is ignored (<see cref="IgnoreRealMouse"/>), the left button is the injected one and the wheel
+    /// is still. <see cref="GuiInputForTests"/>, when set, has the last word.</summary>
+    public Bolt.Ui.GuiInput ReadGuiInput()
+    {
+        PumpForInput();
+        var read = Bolt.Ui.GuiInput.From(Window) with { Pointer = new System.Numerics.Vector2(input.MouseX, input.MouseY) };
+        if (feed.RealMouseIgnored)
+        {
+            var down = input.IsButtonDown(1);
+            read = read with
+            {
+                PointerDown = down,
+                PointerPressed = down && !guiPointerDown,
+                PointerReleased = !down && guiPointerDown,
+                Wheel = 0,
+            };
+            guiPointerDown = down;
+        }
+        return GuiInputForTests is { } script ? script(read) : read;
+    }
+
+    bool guiPointerDown;   // the injected left button at the last ReadGuiInput, while the real mouse is ignored
 
     /// <summary>MoveMouse: the position the program reads, and the pointer moved there on screen.</summary>
     public void MoveMouse(int x, int y)
