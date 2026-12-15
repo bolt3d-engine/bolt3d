@@ -380,6 +380,25 @@ public class HelpContentTests
         }
     }
 
+    /// <summary>A category's introduction is not a page of its own (EveryLinkResolves does not see it): the editor and the
+    /// web site show it under category:..., so its links are written from the help folder (tutorials/..., cookbook/...)
+    /// and must resolve from there.</summary>
+    [Fact]
+    public void CategoryPageLinksResolveFromTheIdTheyAreShownUnder()
+    {
+        foreach (var category in CommandCatalog.Default.Categories)
+        {
+            var shownAs = library.PageIdForCategory(category);
+            foreach (var inlines in InlineGroups(library.Get(shownAs).Blocks))
+                foreach (var link in inlines.OfType<LinkRun>())
+                {
+                    var target = library.Resolve(shownAs, link.Target);
+                    Assert.True(target.Kind is HelpTargetKind.Page or HelpTargetKind.Example or HelpTargetKind.External,
+                        $"{shownAs}: {link.Target} -> {target.Kind}");
+                }
+        }
+    }
+
     public static IEnumerable<object[]> RunnableBlocks()
     {
         foreach (var id in library.AllPageIds)
