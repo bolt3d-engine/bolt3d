@@ -47,10 +47,8 @@ While Not KeyHit(1)
 	If KeyDown(205) Then roverX = roverX + 4
 	If KeyDown(200) Then roverY = roverY - 4
 	If KeyDown(208) Then roverY = roverY + 4
-	If roverX < 16 Then roverX = 16
-	If roverX > 624 Then roverX = 624
-	If roverY < 12 Then roverY = 12
-	If roverY > 468 Then roverY = 468
+	roverX = Clamp(roverX, 16, 624)
+	roverY = Clamp(roverY, 12, 468)
 
 	For d.Drifter = Each Drifter
 		d\x = d\x + d\dx : d\y = d\y + d\dy

@@ -43,8 +43,7 @@ While Not KeyHit(KEY_ESC)
 	If KeyHit(KEY_UP) Or KeyHit(KEY_DOWN)
 		; Changing the size means loading the font again; free the old one first.
 		If KeyDown(KEY_UP) Then size = size + 4 Else size = size - 4
-		If size < 16 Then size = 16
-		If size > 56 Then size = 56
+		size = Clamp(size, 16, 56)
 		FreeFont big
 		big = LoadFont("Arial", size, True)
 	EndIf

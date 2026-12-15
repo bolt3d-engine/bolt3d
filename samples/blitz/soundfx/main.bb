@@ -57,10 +57,8 @@ While Not KeyHit(KEY_ESC)
 		If frame = 120 Then mix = 0.5 : thin = 0.5 : dry = True
 	EndIf
 
-	If muffle < 0 Then muffle = 0
-	If muffle > 1 Then muffle = 1
-	If mix < 0 Then mix = 0
-	If mix > 1 Then mix = 1
+	muffle = Clamp(muffle, 0, 1)
+	mix = Clamp(mix, 0, 1)
 
 	; The music plays once through, so it is started again when it ends. A new channel starts with no filters,
 	; which is why they are set every frame.
