@@ -31,15 +31,15 @@ Dim px#(n), py#(n), pz#(n), at#(n)   ; the points in metres, and how far along t
 Global total#, ax#, ay#, az#
 For i = 0 To n - 1
 	Read x#, y#, z# : px(i) = x * SCALE : py(i) = y * SCALE : pz(i) = z * SCALE
-	If i > 0 Then at(i) = at(i - 1) + Sqr((px(i) - px(i - 1)) ^ 2 + (py(i) - py(i - 1)) ^ 2 + (pz(i) - pz(i - 1)) ^ 2)
+	If i > 0 Then at(i) = at(i - 1) + Dist3(px(i), py(i), pz(i), px(i - 1), py(i - 1), pz(i - 1))
 Next
 total = at(n - 1) : period = total / SPEED * 1000   ; milliseconds once round
 
 Function Along(d#)   ; sets ax, ay, az to the point d metres along the loop
 	d = d Mod total : i = 1
 	While at(i) < d : i = i + 1 : Wend
-	f# = (d - at(i - 1)) / (at(i) - at(i - 1))
-	ax = px(i - 1) + (px(i) - px(i - 1)) * f : ay = py(i - 1) + (py(i) - py(i - 1)) * f : az = pz(i - 1) + (pz(i) - pz(i - 1)) * f
+	f# = InvLerp(at(i - 1), at(i), d)
+	ax = Lerp(px(i - 1), px(i), f) : ay = Lerp(py(i - 1), py(i), f) : az = Lerp(pz(i - 1), pz(i), f)
 End Function
 
 lightmaps = True : started = False : yaw# = 0 : pitch# = 0 : previous = MilliSecs()
@@ -49,10 +49,9 @@ While Not KeyHit(1)
 	d# = (now Mod period) / 1000.0 * SPEED   ; where on the loop, by the clock: it starts anywhere
 	Along(d) : PositionEntity cam, ax, ay, az : PositionEntity eye, ax, ay, az
 	Along(d + AHEAD) : PositionEntity goal, ax, ay, az : PointEntity eye, goal
-	turn# = EntityYaw(eye) - yaw : turn = turn - 360 * Floor((turn + 180) / 360)
-	k# = 1 : If started Then k = dt * 2 : If k > 1 Then k = 1   ; turn towards where the loop goes, in about half a second
+	k# = 1 : If started Then k = Clamp(dt * 2, 0, 1)  ; turn towards where the loop goes, in about half a second
 	started = True
-	yaw = yaw + turn * k : pitch = pitch + (EntityPitch(eye) - pitch) * k
+	yaw = LerpAngle(yaw, EntityYaw(eye), k) : pitch = Lerp(pitch, EntityPitch(eye), k)
 	RotateEntity cam, pitch, yaw, 0
 
 	RenderWorld

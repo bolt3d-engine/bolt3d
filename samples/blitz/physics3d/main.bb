@@ -10,7 +10,8 @@
 ; The ball fires by itself after 120 frames, and the door is kicked open at frame 150, so the demo does something even if
 ; you touch no key. Space fires the ball again; F (held) blows it along with a fan; D kicks the door; J cuts the lamp's
 ; joint (the lamp and its shade fall); X removes the body of the bottom left crate (it stays where it is, but the crates
-; above it then fall through it); W wakes every crate; Esc quits. No files needed.
+; above it then fall through it); W wakes every crate; Esc quits. No files needed. The gravity and the ball's kick are
+; tweaks (bolt run main.bb --tweak ball/power=450), which are Bolt's own: this program does not run on real Blitz3D.
 ;
 ; Run it from the repository root:
 ;   dotnet run --project tools/Bolt.Cli -- run samples/blitz/physics3d/main.bb
@@ -29,7 +30,7 @@ light = CreateLight()
 RotateEntity light, 50, 20, 0
 
 ; Gravity. Without this line nothing falls.
-WorldGravity 0, -20, 0
+WorldGravity 0, Tweak("world/gravity", -20, -40, -5), 0
 
 ; This is how many physics steps one second has; 60 is the default, so this line changes nothing.
 PhysicsRate 60
@@ -208,6 +209,6 @@ End Function
 Function FireBall()
 	PositionBall()
 	hardestHit# = 0                         ; start counting the hardest hit again
-	PushEntity ball, 0, 60, 300             ; a single kick, up and forwards
+	PushEntity ball, 0, 60, Tweak("ball/power", 300, 100, 600)   ; a single kick, up and forwards
 	TwistEntity ball, 20, 0, 0              ; and a turning kick about the x axis, so it rolls as it goes
 End Function

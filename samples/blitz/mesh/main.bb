@@ -112,9 +112,7 @@ While Not KeyHit(KEY_ESC)
 				h# = Sin((i * 30 + t * 120)) * 0.35 * (i / (N - 1.0)) + Cos((j * 40 + t * 90)) * 0.15
 				VertexCoords fs, j * N + i, (i - N / 2) * 0.35, h, (j - N / 2) * 0.35
 				; Higher is lighter: blue in the troughs, white on the crests.
-				g = 130 + h * 250
-				If g < 0 Then g = 0
-				If g > 255 Then g = 255
+				g = Clamp(130 + h * 250, 0, 255)
 				VertexColor fs, j * N + i, g * 0.6, g * 0.85, 255
 			Next
 		Next
