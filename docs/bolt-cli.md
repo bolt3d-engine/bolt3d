@@ -146,6 +146,8 @@ An event for frame `n` reaches the program right after the `n`-th `Flip` (frame 
 `KeyHit`, `KeyDown`, `MouseHit` and the rest see it while the program makes frame `n + 1`. While the program waits for
 input (`WaitKey`, `WaitMouse`, `Input`), the next line is delivered at once, whatever its frame number, so a script can
 answer prompts in programs that do not flip while they wait. Scripted mouse input replaces the real mouse for the run.
+The `Gui…` commands read the same input: `key` lines move the focus and press controls, `type` lines type into the
+text field that has the keys, and `mouse` lines click.
 
 #### What `--fixed-time` does not change
 
@@ -352,7 +354,7 @@ The help pages on the console, for agents and anyone at a terminal:
 | `bolt help EntityBody` | The command's signature (`EntityBody entity,mass#[,shape=0]`), whether it is Blitz3D's, Bolt's own or not implemented, and its page from `docs/help/commands`. Any case. |
 | `bolt help physics-3d` | The category's page and the signature of each of its commands. Four categories share a command's name (graphics, input, string, text): `bolt help category graphics`. |
 | `bolt help arrays`, `bolt help first-window` | A language page or a tutorial. |
-| `bolt help agents`, `cli`, `differences`, `export` | `AGENTS.md`, this page, `docs/blitz-differences.md`, or the export guide (`docs/help/guides/export.md`). |
+| `bolt help agents`, `cli`, `differences`, `export`, `menus-and-settings` | `AGENTS.md`, this page, `docs/blitz-differences.md`, the export guide (`docs/help/guides/export.md`), or the GUI guide (`docs/help/guides/menus-and-settings.md`). |
 | `bolt help topics` | Every category, language page, tutorial and guide. |
 
 A word that matches nothing exits 64 and suggests close command names (`bolt help EntityBdy` → `did you mean: EntityBody, EntityBox, EntityY`).

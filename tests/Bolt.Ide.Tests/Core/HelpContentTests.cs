@@ -500,7 +500,7 @@ public class HelpContentTests
             var own = CommandCatalog.Default.All.Where(c => c.Category == category).All(c => c.Origin == CommandOrigin.Bolt);
             Assert.Equal(own, items[category].EndsWith("(Bolt's own).", StringComparison.Ordinal));
         }
-        Assert.Contains("146 commands", PlainText(library.Get("index").Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)));
+        Assert.Contains("173 commands", PlainText(library.Get("index").Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)));
     }
 
     [Fact]

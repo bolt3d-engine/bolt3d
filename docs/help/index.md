@@ -21,6 +21,7 @@ Seven short tutorials for beginners. Each builds a small program in a few steps,
 ## Guides
 
 - [Exporting a game as an app](guides/export.md): the two kinds of app, the tools, what goes in, saves, signing and licences.
+- [Menus and settings](guides/menus-and-settings.md): a menu, an options screen saved with preferences, a HUD, Escape and text fields, and themes.
 
 ## Cookbook
 
@@ -49,7 +50,7 @@ Short pages on how the Blitz language works in Bolt, each with small programs yo
 
 ## Commands by category
 
-Bolt adds 146 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
+Bolt adds 173 commands that Blitz3D does not have, and the categories marked (Bolt's own) hold only those: a program that uses them does not run on real Blitz3D. Every command has a page, with its signature and its category; press F1 on it in your program, or pick its category here.
 
 - [3D world](category:3d-world): Cameras, lights, shapes, and updating and drawing the 3D scene.
 - [Animation](category:animation): Playing and cutting the animations of a model.
@@ -65,6 +66,7 @@ Bolt adds 146 commands that Blitz3D does not have, and the categories marked (Bo
 - [Entity](category:entity): Placing, moving and naming what is in a 3D scene.
 - [File](category:file): Files and folders on the disk.
 - [Graphics](category:graphics): Opening the window, colours, clearing and showing the picture.
+- [GUI](category:gui): Menus, options screens and HUDs with buttons, check boxes, sliders and text fields (Bolt's own).
 - [Image](category:image): Loading, drawing and changing pictures.
 - [Input](category:input): Keyboard, mouse and joysticks.
 - [Light](category:light): Colour, range and cone of a light.
