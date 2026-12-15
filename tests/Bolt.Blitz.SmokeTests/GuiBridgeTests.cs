@@ -173,6 +173,50 @@ public sealed class GuiBridgeTests
         Assert.Equal("0\nA:1 typed:hi pressed:1 down:1\nA:0 typed: pressed:0 down:1\n", output);
     }
 
+    /// <summary>A GUI shown again after frames without GuiBegin (a pause menu) gets no stale input: each Flip of a frame
+    /// without GuiBegin drops what was gathered.</summary>
+    [Fact] public void Input_of_frames_without_GuiBegin_is_dropped_at_Flip()
+    {
+        var output = GraphicsRun.Run(Header + """
+            GuiBegin : GuiEnd : Flip
+            ProbeWindowPress
+            Flip
+            Flip
+            GuiBegin
+            Print ProbeGuiStep()
+            GuiEnd
+            """, host => host.IgnoreRealMouse = false, typeof(GuiProbe)).Output;
+        Assert.Equal("A:0 typed: pressed:0 down:1\n", output);
+    }
+
+    /// <summary>Input that arrives after the last Flip of a frame without GuiBegin reaches the next GuiBegin.</summary>
+    [Fact] public void Input_after_the_last_Flip_reaches_the_next_GuiBegin()
+    {
+        var output = GraphicsRun.Run(Header + """
+            GuiBegin : GuiEnd : Flip
+            Flip
+            ProbeWindowPress
+            Delay 5
+            x = MouseX()
+            GuiBegin
+            Print ProbeGuiStep()
+            GuiEnd
+            """, host => host.IgnoreRealMouse = false, typeof(GuiProbe)).Output;
+        Assert.Equal("A:1 typed:hi pressed:1 down:1\n", output);
+    }
+
+    /// <summary>The typed text gathered for the GUI is capped at 256 characters.</summary>
+    [Fact] public void Typed_text_for_the_GUI_is_capped()
+    {
+        var output = GraphicsRun.Run(Header + """
+            ProbeWindowType 300
+            GuiBegin
+            Print ProbeGuiTypedLength()
+            GuiEnd
+            """, null, typeof(GuiProbe)).Output;
+        Assert.Equal("256\n", output);
+    }
+
     static void AssertPanelOverBlue(string hex)
     {
         var panel = Theme.Dark.GetColor("panel", null, "color");
@@ -220,6 +264,18 @@ public static class GuiProbe
         return $"A:{(input.KeysPressed.Contains(Key.A) ? 1 : 0)} typed:{input.Typed} " +
                $"pressed:{(input.PointerPressed ? 1 : 0)} down:{(input.PointerDown ? 1 : 0)}";
     }
+
+    /// <summary>Types the character "x" this many times through the window's own keyboard.</summary>
+    [BlitzCommand] public static void ProbeWindowType(BlitzRuntime runtime, int count)
+    {
+        var window = Window(runtime);
+        for (int i = 0; i < count; i++)
+            window.Keyboard.Type('x');
+    }
+
+    /// <summary>The length of the text the GUI's frame got as typed.</summary>
+    [BlitzCommand] public static int ProbeGuiTypedLength(BlitzRuntime runtime) =>
+        runtime.State<GuiState>().Of(runtime).Input.Typed.Length;
 
     static Window Window(BlitzRuntime runtime) => ((WindowHost)runtime.Host).OpenWindowForTests!;
 }

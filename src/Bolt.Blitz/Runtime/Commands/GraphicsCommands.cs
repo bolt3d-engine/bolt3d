@@ -106,6 +106,7 @@ public static class GraphicsCommands
         if (runtime.HasState<GuiState>())                   // only a run that used the GUI
             runtime.State<GuiState>().CheckNoFrame();
         var host = Host(runtime);
+        host.FlipStarting();
         if (vwait != 0 && !host.FlipFollowsMonitor)
             host.WaitForTick();
         graphics.Present(force: true);

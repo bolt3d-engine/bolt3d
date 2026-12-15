@@ -535,6 +535,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     // ----- IDisplayHost -----
 
+    void IDisplayHost.FlipStarting() => feed.GuiFlipped();
+
     void IDisplayHost.RunStarting(BlitzRuntime run) => RunStarting(run);
     void IDisplayHost.RunFinishing(bool runFailed, BlitzRuntimeException? runError) => RunFinishing(runFailed, runError);
     void IDisplayHost.OpenWindow(int width, int height, int mode) => OpenWindow(width, height, mode);

@@ -23,9 +23,13 @@ internal sealed class HostInputFeed
     static readonly GamepadButton[] padButtons = Enum.GetValues<GamepadButton>().Where(b => b != GamepadButton.Unknown).ToArray();
     readonly HashSet<Key> guiKeysPressed = [];
     readonly HashSet<GamepadButton> guiPadPressed = [];
+    // A frame without GuiBegin drops what was gathered at its Flip (GuiFlipped), so a GUI shown again (a pause menu) gets
+    // no stale clicks, keys or typing. The typed text is capped so that it cannot grow without bound.
+    const int GuiTypedMax = 256;
     readonly StringBuilder guiTyped = new();
     float guiWheel;
     bool guiPointerPressed, guiPointerReleased;
+    bool guiTakenSinceFlip;
 
     /// <param name="fit">Where the display is drawn in the window now.</param>
     public HostInputFeed(Func<Window, DisplayFit> fit) => this.fit = fit;
@@ -58,6 +62,7 @@ internal sealed class HostInputFeed
         input = new BlitzInput();
         promptInput = null;
         TakeGuiStep();
+        guiTakenSinceFlip = false;
     }
 
     /// <summary>The run ended: events no longer reach anything.</summary>
@@ -149,7 +154,7 @@ internal sealed class HostInputFeed
 
     void OnChar(char c)
     {
-        if (ForGui)
+        if (ForGui && guiTyped.Length < GuiTypedMax)
             guiTyped.Append(c);
         if (runtime is not null)
             (promptInput ?? input).Typed(c);
@@ -171,7 +176,17 @@ internal sealed class HostInputFeed
         guiTyped.Clear();
         guiWheel = 0;
         guiPointerPressed = guiPointerReleased = false;
+        guiTakenSinceFlip = true;
         return step;
+    }
+
+    /// <summary>At the start of Flip: when the GUI took no step since the last Flip (a frame without GuiBegin), what was
+    /// gathered is dropped; input arriving from here on goes to the next GuiBegin.</summary>
+    public void GuiFlipped()
+    {
+        if (!guiTakenSinceFlip)
+            TakeGuiStep();
+        guiTakenSinceFlip = false;
     }
 
     public void OnButton(int button, bool down)
