@@ -135,8 +135,8 @@ while (window.IsOpen)
   the game sees the same keys and mouse.
 - `WantsMouse` and `WantsKeys` describe the last `End`: the pointer was over a panel or held a press on a control, or a
   text field had the keys or a key moved the focus. Check them before the game takes a click or a key. `Back` is true
-  in a frame where the player pressed Escape or the gamepad's second face button; never while a text field has the
-  keys (Escape leaves the field instead), nor while `KeysEnabled` is false.
+  in a frame where the player pressed the gamepad's second face button, or Escape when no text field has the keys
+  (while one has them, Escape leaves the field instead). It is never true while `KeysEnabled` is false.
 - `SoundRequested` is raised with the full path of a theme's `sound` when a control that has one is clicked. The GUI
   plays nothing itself; play it with `Bolt.Audio` or anything else.
 

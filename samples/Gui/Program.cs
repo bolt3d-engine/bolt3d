@@ -40,7 +40,8 @@ while (window.IsOpen)
     }
     gui.End();
 
-    // Escape or the gamepad's second button; never while the name field has the keys (Escape leaves the field).
+    // The gamepad's second button always counts; Escape counts only when no text field has the keys (while the name
+    // field has them, Escape leaves the field instead).
     if (gui.Back) window.Close();
     prefs.SaveIfChanged();
 }
