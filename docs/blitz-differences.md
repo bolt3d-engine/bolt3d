@@ -688,6 +688,13 @@ Real Blitz3D has none of these; a program's own function of the same name replac
 | `JointLimits joint, min#, max#` | Limits a hinge, degrees from where it was made. |
 | `FreeJoint joint` | Removes a joint. |
 
+- **Repeatable, not identical everywhere.** The same build of a program on the same computer plays physics the same way
+  every run (with `--fixed-time` and the same inputs). Another build can differ in the last digits, and a simulation
+  magnifies them: a native exported app, an app with .NET inside, `bolt run`, another processor or another system.
+  Measured: Emberwall's battles end with other kill counts in its native app than under `bolt run`. So compare an
+  exported app's self-test with `bolt run` only for a game without 3D physics, and do not build lockstep multiplayer
+  (each player simulating from the inputs alone) on these bodies: send positions and velocities instead. A game that
+  needs deterministic physics can bring its own engine; Bolt is open source.
 - **Gravity.** There is none until `WorldGravity`: bodies made before it float. A rule of thumb for a game that feels
   right is about 5 times the height of your player, downwards (a player 2 units tall: `WorldGravity 0,-10,0`).
 - **Time.** `UpdateWorld` steps physics by 1/60 s for each unit of its time argument (`UpdateWorld 2` is 1/30 s);

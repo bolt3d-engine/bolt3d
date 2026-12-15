@@ -97,7 +97,7 @@ Words after `--` (none are needed to play):
 | `autotest` | Plays the whole game by itself, fast, in god mode: menus, settings, credits, all ten levels, the ending; then ends. It writes `save.dat` as a normal game does |
 | `balance` | Like `autotest`, but the wall can fall: prints how much of the wall and gate is left after each level |
 | `quick` | With `autotest`: after level 1, straight on to level 10 (the boss) and the ending |
-| `seed N` | Fixed random numbers: two runs with the same seed play the same battles (for comparing runs, such as an exported app with `bolt run`) |
+| `seed N` | Fixed random numbers: two runs with the same seed play the same battles (for comparing two runs of the same build; an exported app can end a battle differently from `bolt run`, because the enemies are 3D physics bodies) |
 | `shots` | Saves pictures of the screens into `shots/` (BMP) as it plays |
 
 For example `dotnet run --project tools/Bolt.Cli -- run samples/blitz/games/emberwall/main.bb --release -- level 10 cheats`.
