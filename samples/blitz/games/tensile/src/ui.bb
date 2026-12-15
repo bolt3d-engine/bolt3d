@@ -1,9 +1,4 @@
-; ui.bb - fonts, text, screen quads (fades, panels), and the input of menus.
-
-Global gMouseWasDown, gMouseClick, gMouseOverItem = -1
-Global gLastMX = -1, gLastMY = -1, gMenuSel = 0, gMenuCount = 0, gMenuActivated = -1
-Global gKeyLeft, gKeyRight
-Dim gMenuY(20), gMenuX(20), gMenuW(20), gMenuH(20)
+; ui.bb - fonts, text, screen quads (fades, panels), and the look of the menus.
 
 Function S#(v#)
 	; a size in pixels of a 720-high screen, scaled to the window
@@ -123,7 +118,7 @@ Function SetFade(f#)
 		ShowEntity gFadeQuad
 		EntityAlpha gFadeQuad, Min(f, 1)
 	EndIf
-	gBright = 1 - Min(Max(f, 0), 1)
+	gBright = 1 - Clamp(f, 0, 1)
 End Function
 
 Function ApplyFov()
@@ -132,81 +127,26 @@ Function ApplyFov()
 	HudRect(gDimQuad, -10, -10, gW + 20, gH + 20)
 End Function
 
-; ---- Menu input ----
+; ---- Menus: Bolt's GUI in TENSILE's look ----
 
-Function MenuInputBegin()
-	Local down = MouseDown(1)
-	gMouseClick = (down And gMouseWasDown = 0)
-	gMouseWasDown = down
-	gMenuActivated = -1
-	gKeyLeft = KeyHit(K_LEFT) Or KeyHit(K_A)
-	gKeyRight = KeyHit(K_RIGHT) Or KeyHit(K_D)
-	If KeyHit(K_UP) Or KeyHit(K_W) Then gMenuSel = gMenuSel - 1 : PlaySfx(sHover, 0.5)
-	If KeyHit(K_DOWN) Or KeyHit(K_S) Then gMenuSel = gMenuSel + 1 : PlaySfx(sHover, 0.5)
-	If gMenuCount > 0
-		If gMenuSel < 0 Then gMenuSel = gMenuCount - 1
-		If gMenuSel >= gMenuCount Then gMenuSel = 0
-	EndIf
-	Local moved = (MouseX() <> gLastMX Or MouseY() <> gLastMY)
-	gLastMX = MouseX() : gLastMY = MouseY()
-	For i = 0 To gMenuCount - 1
-		If MouseX() >= gMenuX(i) And MouseX() < gMenuX(i) + gMenuW(i) And MouseY() >= gMenuY(i) And MouseY() < gMenuY(i) + gMenuH(i)
-			If moved And gMenuSel <> i Then gMenuSel = i : PlaySfx(sHover, 0.5)
-			If gMouseClick Then gMenuSel = i : gMenuActivated = i
-		EndIf
-	Next
-	If KeyHit(K_ENTER) Or KeyHit(K_SPACE) Then gMenuActivated = gMenuSel
-	If gMenuActivated >= 0 Then PlaySfx(sClick, 0.8)
+; The look is theme.txt beside the program: graphite, white text, the safety-amber accent. GUI units are pixels of a
+; 720-high picture, as S() is; the GUI never shrinks by itself, so a smaller window scales it down to match.
+Function ApplyLook()
+	GuiTheme "theme.txt"
+	If gH < 720 Then GuiStyle "scale", gH / 720.0
 End Function
 
-Function MenuReset(count)
-	gMenuCount = count
-	If gMenuSel >= count Then gMenuSel = 0
-	FlushKeys : FlushMouse
-	gMouseWasDown = 1
-End Function
-
-; Draws one menu item and records its box for the mouse.
-Function MenuItem(i, x, y, label$, font, enabled = True)
-	SetFont font
-	Local w = StringWidth(label) + S(40), h = FontHeight() + S(8)
-	gMenuX(i) = x - S(16) : gMenuY(i) = y - S(4) : gMenuW(i) = w + S(20) : gMenuH(i) = h
-	If i = gMenuSel
-		Col(ACC_R, ACC_G, ACC_B)
-		Rect x - S(16), y + S(4), S(4), FontHeight() - S(8), 1
-		Text x + S(4), y, label
-	ElseIf enabled
-		Col(232, 234, 238)
-		Text x, y, label
-	Else
-		Col(110, 114, 122)
-		Text x, y, label
-	EndIf
-End Function
-
-; A row of the settings screen: label on the left, value on the right with arrows.
-Function MenuRow(i, x, y, w, label$, value$)
-	SetFont fMed
-	Local h = FontHeight() + S(10)
-	gMenuX(i) = x - S(16) : gMenuY(i) = y - S(5) : gMenuW(i) = w + S(32) : gMenuH(i) = h
-	If i = gMenuSel
-		Col(ACC_R, ACC_G, ACC_B)
-		Rect x - S(16), y + S(2), S(4), FontHeight() - S(4), 1
-	Else
-		Col(232, 234, 238)
-	EndIf
-	Text x, y, label
-	If value <> ""
-		Local v$ = value
-		If i = gMenuSel Then v = "<  " + value + "  >"
-		Text x + w - StringWidth(v), y, v
-	EndIf
+; A GUI button that clicks when pressed, at the sound volume of the settings.
+Function Pressed(label$, cls$ = "")
+	If GuiButton(label, cls) = 0 Then Return False
+	PlaySfx(sClick, 0.8)
+	Return True
 End Function
 
 ; A horizontal bar of 0..1.
 Function Bar(x, y, w, h, f#)
 	Col(70, 74, 82) : Rect x, y, w, h, 1
-	Col(ACC_R, ACC_G, ACC_B) : Rect x, y, w * Min(Max(f, 0), 1), h, 1
+	Col(ACC_R, ACC_G, ACC_B) : Rect x, y, w * Clamp(f, 0, 1), h, 1
 End Function
 
 Global gShotTaken$ = "|"

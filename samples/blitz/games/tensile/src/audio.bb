@@ -53,8 +53,7 @@ Function UpdateMusic(dt#)
 		chMusic = PlayMusic("media/" + gMusicFile)
 		If chMusic = 0 Then Return
 	EndIf
-	Local target# = gMusicVol
-	If gMusicLevel < target Then gMusicLevel = Min(target, gMusicLevel + dt * 0.5)
-	If gMusicLevel > target Then gMusicLevel = Max(target, gMusicLevel - dt * 0.8)
+	; fades in slowly, out a little faster
+	If gMusicLevel < gMusicVol Then gMusicLevel = Approach(gMusicLevel, gMusicVol, dt * 0.5) Else gMusicLevel = Approach(gMusicLevel, gMusicVol, dt * 0.8)
 	ChannelVolume chMusic, gMusicLevel * 0.7
 End Function

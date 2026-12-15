@@ -2,10 +2,21 @@
 ; the tether (a rope that holds on anchor plates and on props), the pulse (a charged push) and carrying.
 
 Const P_RADIUS# = 0.35, P_HALF# = 0.9, P_EYE# = 0.65
-Const P_SPEED# = 5.2, P_JUMP# = 7.4
-Const ROPE_MAX# = 24, ROPE_MIN# = 1.4, ROPE_CLIMB# = 4.5
+Const ROPE_MAX# = 24, ROPE_MIN# = 1.4
 Const CARRY_DIST# = 2.3, GRAB_RANGE# = 3.2
-Const PULSE_RANGE# = 11
+
+; The numbers that decide how the player feels, as tweaks: change them for a run with
+; bolt run main.bb --tweak player/jump=8, or for good in tweaks.cfg. Read every frame, so the F1 overlay works too.
+Global gWalkSpeed#, gJumpSpeed#, gClimbSpeed#, gPulseRange#, gGravity#
+
+Function ReadTweaks()
+	gWalkSpeed = Tweak("player/speed", 5.2, 2, 10)
+	gJumpSpeed = Tweak("player/jump", 7.4, 4, 12)
+	gClimbSpeed = Tweak("rope/climb", 4.5, 1, 10)
+	gPulseRange = Tweak("pulse/range", 11, 4, 20)
+	Local g# = Tweak("world/gravity", -20, -40, -5)
+	If g <> gGravity Then gGravity = g : WorldGravity 0, gGravity, 0
+End Function
 
 Global gDevice, gDeviceRing
 
@@ -76,11 +87,10 @@ End Function
 
 ; ---- before UpdateWorld ----
 Function PlayerControl(dt#)
+	ReadTweaks()
 	; look
 	gYaw = gYaw - inLookDX
-	gPitch = gPitch + inLookDY
-	If gPitch > 88 Then gPitch = 88
-	If gPitch < -88 Then gPitch = -88
+	gPitch = Clamp(gPitch + inLookDY, -88, 88)
 	RotateEntity gCam, gPitch, gYaw, 0
 
 	Local fx# = -Sin(gYaw), fz# = Cos(gYaw), rx# = Cos(gYaw), rz# = Sin(gYaw)
@@ -102,14 +112,14 @@ Function PlayerControl(dt#)
 
 	If gOnGround And gRopeMode <> 1
 		Local k# = Min(1, 14 * dt)
-		vx = vx + (wx * P_SPEED - vx) * k
-		vz = vz + (wz * P_SPEED - vz) * k
+		vx = vx + (wx * gWalkSpeed - vx) * k
+		vz = vz + (wz * gWalkSpeed - vz) * k
 	ElseIf wl > 0.01
 		; air control: accelerate toward the wish, never past the speed we already had (or the walk speed)
 		Local hs# = Sqr(vx * vx + vz * vz)
 		Local acc# = 9 : If gRopeMode = 1 Then acc = 12
 		vx = vx + wx * acc * dt : vz = vz + wz * acc * dt
-		Local hs2# = Sqr(vx * vx + vz * vz), cap# = Max(hs, P_SPEED)
+		Local hs2# = Sqr(vx * vx + vz * vz), cap# = Max(hs, gWalkSpeed)
 		If hs2 > cap Then vx = vx * cap / hs2 : vz = vz * cap / hs2
 	EndIf
 
@@ -118,10 +128,10 @@ Function PlayerControl(dt#)
 		If gRopeMode = 1 And gOnGround = 0
 			DebugLog "  let go with v " + vx + " " + vy + " " + vz
 			ReleaseRope()
-			vy = Max(vy, 0) + P_JUMP * 0.6
+			vy = Max(vy, 0) + gJumpSpeed * 0.6
 			PlaySfx(sJump, 0.7)
 		ElseIf gOnGround Or gAirTime < 0.12
-			vy = P_JUMP
+			vy = gJumpSpeed
 			gOnGround = 0 : gAirTime = 1
 			PlaySfx(sJump, 0.7)
 		EndIf
@@ -129,11 +139,11 @@ Function PlayerControl(dt#)
 
 	; the rope to an anchor: a one-sided distance limit (slack when closer), climbed by shortening it
 	If gRopeMode = 1
-		If inClimbUp Then gRopeLen = Max(ROPE_MIN, gRopeLen - ROPE_CLIMB * dt)
-		If inClimbDown Then gRopeLen = Min(ROPE_MAX, gRopeLen + ROPE_CLIMB * dt)
+		If inClimbUp Then gRopeLen = Max(ROPE_MIN, gRopeLen - gClimbSpeed * dt)
+		If inClimbDown Then gRopeLen = Min(ROPE_MAX, gRopeLen + gClimbSpeed * dt)
 		Local px# = EntityX(gPlayer), py# = EntityY(gPlayer) + 0.4, pz# = EntityZ(gPlayer)
 		Local dx# = px - gRopeX, dy# = py - gRopeY, dz# = pz - gRopeZ
-		Local dist# = Sqr(dx * dx + dy * dy + dz * dz)
+		Local dist# = Dist3(px, py, pz, gRopeX, gRopeY, gRopeZ)
 		; the reel keeps the tether taut: it never pays out slack by itself
 		If dist < gRopeLen And dist > ROPE_MIN Then gRopeLen = dist
 		If dist > 0.001
@@ -144,7 +154,7 @@ Function PlayerControl(dt#)
 				Local pull# = Min((dist - gRopeLen) * 8, 5)
 				vx = vx - nx * pull : vy = vy - ny * pull : vz = vz - nz * pull
 				; gravity's share along the rope is cancelled for the coming step
-				If ny < 0 Then vy = vy - GRAVITY * dt * (-ny) * (-ny) * 0
+				If ny < 0 Then vy = vy - gGravity * dt * (-ny) * (-ny) * 0
 			EndIf
 		EndIf
 	EndIf
@@ -157,7 +167,7 @@ Function PlayerControl(dt#)
 			Local ex# = EntityX(gRopeProp\ent), ey# = EntityY(gRopeProp\ent), ez# = EntityZ(gRopeProp\ent)
 			Local tx# = EntityX(gCam), ty# = EntityY(gCam) - 0.3, tz# = EntityZ(gCam)
 			Local ddx# = tx - ex, ddy# = ty - ey, ddz# = tz - ez
-			Local dd# = Sqr(ddx * ddx + ddy * ddy + ddz * ddz)
+			Local dd# = Dist3(tx, ty, tz, ex, ey, ez)
 			If dd < 2.4
 				; close enough: a light prop goes into the hands, a heavy one is let go
 				Local held.Prop = gRopeProp
@@ -169,7 +179,7 @@ Function PlayerControl(dt#)
 					; a light prop is reeled in: steered toward a speed toward the player, nearly floating
 					Local sp# = Min(11, (dd - 1.5) * 3)
 					Local pvx# = EntityVelocityX(gRopeProp\ent), pvy# = EntityVelocityY(gRopeProp\ent), pvz# = EntityVelocityZ(gRopeProp\ent)
-					ForceEntity gRopeProp\ent, (ddx / dd * sp - pvx) * pm * 6, (ddy / dd * sp - pvy) * pm * 6 - GRAVITY * pm * 0.85, (ddz / dd * sp - pvz) * pm * 6
+					ForceEntity gRopeProp\ent, (ddx / dd * sp - pvx) * pm * 6, (ddy / dd * sp - pvy) * pm * 6 - gGravity * pm * 0.85, (ddz / dd * sp - pvz) * pm * 6
 				Else
 					; a heavy one is dragged
 					Local f# = held_force(pm)
@@ -240,7 +250,7 @@ Function PlayerControl(dt#)
 			gCharge = 0.01
 			PlaySfx(sCharge, 0.5)
 		ElseIf gCharge > 0
-			gCharge = Min(gCharge + dt / 0.9, 1)
+			gCharge = Approach(gCharge, 1, dt / 0.9)
 		EndIf
 	ElseIf gCharge > 0
 		Pulse(gCharge)
@@ -287,7 +297,7 @@ Function PlayerAfterPhysics(dt#)
 	PlaceCamera()
 	UpdateRopeVisual(dt)
 	; device: kick back after a shot, ring glows with the charge
-	gFireFlash = Max(0, gFireFlash - dt * 4)
+	gFireFlash = Approach(gFireFlash, 0, dt * 4)
 	PositionEntity gDevice, 0.24, -0.24 + Sin(gBob * 0.5) * 0.008, 0.55 - gFireFlash * 0.08
 	Local c# = gCharge
 	EntityColor gDeviceRing, ACC_R + (255 - ACC_R) * c, ACC_G + (255 - ACC_G) * c, ACC_B + (255 - ACC_B) * c
@@ -414,10 +424,10 @@ Function Pulse(charge#)
 		If p <> gCarry
 			Local dx# = EntityX(p\ent) - cx, dy# = EntityY(p\ent) - cy, dz# = EntityZ(p\ent) - cz
 			Local d# = Sqr(dx * dx + dy * dy + dz * dz)
-			If d < PULSE_RANGE And d > 0.01
+			If d < gPulseRange And d > 0.01
 				Local dot# = (dx * fx + dy * fy + dz * fz) / d
 				If dot > 0.8
-					Local fall# = 1 - d / (PULSE_RANGE + 2)
+					Local fall# = 1 - d / (gPulseRange + 2)
 					Local imp# = power * fall * p\mass
 					WakeEntity p\ent
 					PushEntity p\ent, (fx * 0.7 + dx / d * 0.3) * imp, (fy * 0.7 + dy / d * 0.3) * imp + p\mass * 1.5 * charge, (fz * 0.7 + dz / d * 0.3) * imp
@@ -429,13 +439,13 @@ Function Pulse(charge#)
 		If b\broken
 			Local bx# = EntityX(b\ent) - cx, by# = EntityY(b\ent) - cy, bz# = EntityZ(b\ent) - cz
 			Local bd# = Sqr(bx * bx + by * by + bz * bz)
-			If bd < PULSE_RANGE And bd > 0.01 And (bx * fx + by * fy + bz * fz) / bd > 0.8
+			If bd < gPulseRange And bd > 0.01 And (bx * fx + by * fy + bz * fz) / bd > 0.8
 				PushEntity b\ent, fx * power * 2, fy * power * 2, fz * power * 2
 			EndIf
 		EndIf
 	Next
 	; glass in the line of the pulse
-	Local e = LinePick(cx, cy, cz, fx * PULSE_RANGE, fy * PULSE_RANGE, fz * PULSE_RANGE, 0.3)
+	Local e = LinePick(cx, cy, cz, fx * gPulseRange, fy * gPulseRange, fz * gPulseRange, 0.3)
 	If e <> 0
 		If EntityName(e) = "glass"
 			If charge >= 0.55

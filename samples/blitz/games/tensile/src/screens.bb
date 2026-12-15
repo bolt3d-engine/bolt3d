@@ -20,7 +20,7 @@ Function IntroScreens()
 			t = (MilliSecs() - t0) / 1000.0
 			Local f# = 1
 			If t < 0.7 Then f = t / 0.7
-			If t > dur - 0.7 Then f = Max(0, (dur - t) / 0.7)
+			If t > dur - 0.7 Then f = Clamp((dur - t) / 0.7, 0, 1)
 			gBright = f
 			SetBuffer BackBuffer()
 			ClsColor 0, 0, 0 : Cls
@@ -40,8 +40,7 @@ End Function
 ; The studio mark: two posts and a taut line between them (a tether), with the studio's name.
 Function DrawStudioCard(t#)
 	Local cx = gW / 2, cy = gH / 2 - S(40)
-	Local k# = Min(1, t / 1.2)
-	Local k2# = 1 - (1 - k) * (1 - k)
+	Local k2# = Ease(t / 1.2, "out-quad")
 	Col(ACC_R, ACC_G, ACC_B)
 	Rect cx - S(110), cy - S(60), S(14), S(120), 1
 	Rect cx + S(96), cy - S(60), S(14), S(120), 1
@@ -164,51 +163,51 @@ Function DrawMenuHeader(sub$)
 	TextL(x, S(142), sub, fSmall)
 End Function
 
-; Returns: 1 play, 2 level select (sets gLevel), 5 quit.
+; Each menu page is a loop of its own. Each frame: the hall behind, the header, then the page's GUI between GuiBegin and
+; GuiEnd, then Flip. A page acts on a pressed button after GuiEnd, as another page's loop has a GuiBegin of its own.
+
+; Returns: 1 play (sets gLevel), 5 quit.
 Function MainMenu()
 	ShowPointer
 	Music("mysterious-calm/menu.ogg")
 	If gMenuScene = 0 Then BuildMenuScene()
-	gMenuSel = 0
-	MenuReset(5)
+	FlushKeys : FlushMouse
 	Local fade# = 1
 	Local lastT = MilliSecs()
 	Repeat
 		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
-		fade = Max(0, fade - dt * 2)
-		MenuReset2(5)
-		MenuInputBegin()
+		fade = Approach(fade, 0, dt * 2)
 		RenderMenuBackdrop(dt)
 		SetFade(fade)
 		DrawMenuHeader(GAME_VERSION)
-		Local x = S(60), y = S(230), stp = S(54)
-		Local playLabel$ = "Play"
-		If gUnlocked > 1 And gCompleted = 0 Then playLabel = "Continue  -  Chamber " + gUnlocked
-		MenuItem(0, x, y, playLabel, fBig)
-		MenuItem(1, x, y + stp, "Level select", fBig)
-		MenuItem(2, x, y + stp * 2, "Settings", fBig)
-		MenuItem(3, x, y + stp * 3, "Credits", fBig)
-		MenuItem(4, x, y + stp * 4, "Quit", fBig)
 		Col(110, 114, 122)
-		TextL(x, gH - S(48), "Arrows or mouse to choose, Enter to select", fTiny)
+		TextL(S(60), gH - S(48), "Arrows or mouse to choose, Enter to select", fTiny)
 		TextR(gW - S(24), gH - S(34), "Demo  -  Bolt3D", fTiny)
+		Local choice = 0
+		GuiBegin
+		; the buttons wait for the hall to fade in
+		If fade < 0.5
+			GuiPanel "main", 56, 216, 318, 338
+				Local playLabel$ = "Play"
+				If gUnlocked > 1 And gCompleted = 0 Then playLabel = "Continue  -  Chamber " + gUnlocked
+				If Pressed(playLabel, "primary") Then choice = 1
+				If Pressed("Level select") Then choice = 2
+				If Pressed("Settings") Then choice = 3
+				If Pressed("Credits") Then choice = 4
+				If Pressed("Quit") Then choice = 5
+			GuiEndPanel
+		EndIf
+		GuiEnd
 		If gShots And gMenuTime > 1.5 And gMenuTime < 1.53 Then SaveShot("02_menu")
 		EndFrame(dt)
-		Select gMenuActivated
-			Case 0
+		Select choice
+			Case 1
 				If gCompleted Then gLevel = 1 Else gLevel = gUnlocked
 				Return 1
-			Case 1
-				If LevelSelect() Then Return 1
-				MenuReset(5)
-			Case 2
-				SettingsPage(False)
-				MenuReset(5)
-			Case 3
-				CreditsPage(False)
-				MenuReset(5)
-			Case 4
-				Return 5
+			Case 2 : If LevelSelect() Then Return 1
+			Case 3 : SettingsPage(False)
+			Case 4 : CreditsPage(False)
+			Case 5 : Return 5
 		End Select
 		If gAutoTest And gMenuTime > 2.5
 			If gShots And gTourDone = 0
@@ -220,101 +219,100 @@ Function MainMenu()
 	Forever
 End Function
 
-; keeps the item count without flushing input
-Function MenuReset2(count)
-	gMenuCount = count
-End Function
-
+; Returns 1 when a chamber was chosen (in gLevel), 0 for back.
 Function LevelSelect()
-	Local sel = gMenuSel
-	gMenuSel = 0
-	MenuReset(LEVEL_COUNT + 1)
+	FlushMouse
 	Local lastT = MilliSecs()
 	Repeat
 		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
-		MenuInputBegin()
 		RenderMenuBackdrop(dt)
 		SetFade(0)
 		DrawMenuHeader("Level select")
-		Local x = S(60), y = S(220)
-		For i = 1 To LEVEL_COUNT
-			Local open = (i <= gUnlocked Or gCompleted)
-			Local label$ = "0" + i + "   " + LevelName(i)
-			If Not open Then label = "0" + i + "   locked"
-			MenuItem(i - 1, x, y, label, fBig, open)
-			Col(130, 134, 142)
-			Local info$ = LevelTagline(i)
-			If gBest(i) > 0 Then info = info + "   -   best " + FormatTime(gBest(i))
-			If open Then TextL(x + S(52), y + S(42), info, fTiny)
-			y = y + S(84)
-		Next
-		MenuItem(LEVEL_COUNT, x, y + S(10), "Back", fMed)
+		Local pick = 0, back = 0
+		GuiBegin
+		GuiPanel "levels", 56, 206, 338, 428
+			For i = 1 To LEVEL_COUNT
+				If i <= gUnlocked Or gCompleted
+					If Pressed("0" + i + "   " + LevelName(i)) Then pick = i
+					Local info$ = LevelTagline(i)
+					If gBest(i) > 0 Then info = info + "   -   best " + FormatTime(gBest(i))
+					GuiLabel info, "muted"
+				Else
+					; a locked chamber can be chosen, as the others, but opens nothing
+					GuiButton("0" + i + "   locked", "locked")
+					GuiLabel "Finish chamber 0" + (i - 1) + " to open it.", "muted"
+				EndIf
+			Next
+			GuiLabel ""
+			If Pressed("Back") Then back = 1
+		GuiEndPanel
+		GuiEnd
 		gPageTime = gPageTime + dt
 		If gAutoTest And gPageTime > 1
 			SaveShot("03_levels") : gPageTime = 0 : Return 0
 		EndIf
 		EndFrame(dt)
-		If gMenuActivated >= 0 And gMenuActivated < LEVEL_COUNT
-			If gMenuActivated + 1 <= gUnlocked Or gCompleted
-				gLevel = gMenuActivated + 1
-				Return 1
-			EndIf
-		EndIf
-		If gMenuActivated = LEVEL_COUNT Or KeyHit(K_ESC) Or MouseHit(2)
-			gMenuSel = 1
-			Return 0
-		EndIf
+		If pick Then gLevel = pick : Return 1
+		If back Or GuiBack() Or MouseHit(2) Then Return 0
 	Forever
 End Function
 
 ; The settings page; inGame draws it over the paused level instead of the menu hall.
 Function SettingsPage(inGame)
-	gMenuSel = 0
-	MenuReset(8)
+	FlushMouse
 	Local lastT = MilliSecs()
 	Local winBefore = gWinSize
 	Repeat
 		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
-		MenuInputBegin()
-		Local dirv = gKeyRight - gKeyLeft
-		If gMenuActivated >= 0 And gMenuActivated < 7 And dirv = 0 Then dirv = 1
-		If dirv <> 0 Then PlaySfx(sHover, 0.6)
-		Select gMenuSel
-			Case 0 : gSens = Clamp(gSens + dirv * 0.05, 0.1, 1.0)
-			Case 1 : If dirv Then gInvertY = 1 - gInvertY
-			Case 2 : gFov = Clamp(gFov + dirv * 5, 60, 110) : If dirv Then ApplyFov()
-			Case 3 : gMusicVol = Clamp(gMusicVol + dirv * 0.1, 0, 1)
-			Case 4 : gSfxVol = Clamp(gSfxVol + dirv * 0.1, 0, 1)
-			Case 5 : If dirv Then gHints = 1 - gHints
-			Case 6 : If dirv Then gWinSize = (gWinSize + dirv + 4) Mod 4
-		End Select
 		If inGame
 			RenderWorld
-			ShowEntity gPanelQuad : HudRect(gPanelQuad, 0, 0, S(560), gH)
+			ShowEntity gPanelQuad : HudRect(gPanelQuad, 0, 0, S(620), gH)
 		Else
-			RenderMenuBackdrop(dt, S(560))
+			RenderMenuBackdrop(dt, S(620))
 		EndIf
 		SetFade(0)
 		DrawMenuHeader("Settings")
-		Local x = S(60), y = S(200), w = S(440), st = S(46)
-		MenuRow(0, x, y, w, "Mouse sensitivity", Int(gSens * 100 + 0.5) + "%")
-		MenuRow(1, x, y + st, w, "Invert mouse Y", OnOff(gInvertY))
-		MenuRow(2, x, y + st * 2, w, "Field of view", Int(gFov) + Chr(176))
-		MenuRow(3, x, y + st * 3, w, "Music volume", Int(gMusicVol * 100 + 0.5) + "%")
-		MenuRow(4, x, y + st * 4, w, "Sound volume", Int(gSfxVol * 100 + 0.5) + "%")
-		MenuRow(5, x, y + st * 5, w, "Hints", OnOff(gHints))
-		MenuRow(6, x, y + st * 6, w, "Window size", WindowW(gWinSize) + " x " + WindowH(gWinSize))
-		MenuRow(7, x, y + st * 7 + S(12), w, "Back", "")
-		Col(120, 124, 132)
-		If gWinSize <> winBefore Then TextL(x, y + st * 8 + S(16), "The window size changes the next time the game starts.", fTiny)
+		Local back = 0, fov# = gFov
+		Local was$ = gSens + " " + gFov + " " + gMusicVol + " " + gSfxVol + " " + gInvertY + " " + gHints
+		GuiBegin
+		GuiPanel "settings", 56, 196, 508, 478
+			; two columns: what a setting is and its value on the left, its control on the right
+			GuiGrid 2
+				GuiLabel "Mouse sensitivity   " + Int(gSens * 100 + 0.5) + "%"
+				gSens = GuiSlider("##sensitivity", gSens, 0.1, 1.0)
+				GuiLabel "Field of view   " + Int(gFov + 0.5) + Chr(176)
+				gFov = GuiSlider("##fov", gFov, 60, 110)
+				GuiLabel "Music volume   " + Int(gMusicVol * 100 + 0.5) + "%"
+				gMusicVol = GuiSlider("##music", gMusicVol, 0, 1)
+				GuiLabel "Sound volume   " + Int(gSfxVol * 100 + 0.5) + "%"
+				gSfxVol = GuiSlider("##sound", gSfxVol, 0, 1)
+				gInvertY = GuiCheckBox("Invert mouse Y", gInvertY)
+				gHints = GuiCheckBox("Hints", gHints)
+				GuiLabel "Window   " + WindowW(gWinSize) + " x " + WindowH(gWinSize)
+				If Pressed("Change size") Then gWinSize = (gWinSize + 1) Mod 4
+			GuiEndGrid
+			If gWinSize <> winBefore
+				GuiLabel "The window size changes the next time the game starts.", "muted"
+			Else
+				GuiLabel "", "muted"
+			EndIf
+			GuiRow
+				If Pressed("Back", "primary") Then back = 1
+			GuiEndRow
+		GuiEndPanel
+		GuiEnd
+		If gFov <> fov Then ApplyFov()
+		; a tick for a setting changed by the keys or a click (not for every step of a dragged slider)
+		If was <> gSens + " " + gFov + " " + gMusicVol + " " + gSfxVol + " " + gInvertY + " " + gHints And MouseDown(1) = 0
+			PlaySfx(sHover, 0.6)
+		EndIf
 		gPageTime = gPageTime + dt
 		If gAutoTest And gPageTime > 1
 			SaveShot("04_settings") : gPageTime = 0 : Return
 		EndIf
 		EndFrame(dt)
-		If gMenuActivated = 7 Or KeyHit(K_ESC) Or MouseHit(2)
+		If back Or GuiBack() Or MouseHit(2)
 			SaveSettings()
-			gMenuSel = 2
 			Return
 		EndIf
 	Forever
@@ -391,7 +389,6 @@ Function CreditsPage(ending)
 		EndIf
 	Forever
 	EntityAlpha gPanelQuad, 0.72
-	gMenuSel = 3
 End Function
 
 ; ---- The end of the demo ----

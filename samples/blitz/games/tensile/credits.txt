@@ -27,6 +27,7 @@ Drawn by the program itself
 
 ## Fonts
 Helvetica Neue (macOS) or Segoe UI (Windows), from the system
+Inter by The Inter Project Authors (SIL Open Font Licence 1.1), in the menus, built into Bolt
 
 ## Thanks
 Everyone who shares their work on OpenGameArt.org

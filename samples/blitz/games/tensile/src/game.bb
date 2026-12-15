@@ -4,12 +4,8 @@ Global gHintQuad, gTargetKind
 Const RESULT_MENU = 0, RESULT_DONE = 1, RESULT_RESTART = 2
 
 Function ReadPlayerInput()
-	inMoveX = KeyDown(K_D) - KeyDown(K_A) + KeyDown(K_RIGHT) - KeyDown(K_LEFT)
-	inMoveZ = KeyDown(K_W) - KeyDown(K_S) + KeyDown(K_UP) - KeyDown(K_DOWN)
-	If inMoveX > 1 Then inMoveX = 1
-	If inMoveX < -1 Then inMoveX = -1
-	If inMoveZ > 1 Then inMoveZ = 1
-	If inMoveZ < -1 Then inMoveZ = -1
+	inMoveX = Clamp(KeyDown(K_D) - KeyDown(K_A) + KeyDown(K_RIGHT) - KeyDown(K_LEFT), -1, 1)
+	inMoveZ = Clamp(KeyDown(K_W) - KeyDown(K_S) + KeyDown(K_UP) - KeyDown(K_DOWN), -1, 1)
 	inJumpHeld = KeyDown(K_SPACE)
 	inJump = KeyHit(K_SPACE)
 	inFire = MouseHit(1)
@@ -118,10 +114,10 @@ Function RunLevel(n)
 		EndIf
 
 		; --- draw ---
-		fadeIn = Max(0, fadeIn - dt * 2.5)
+		fadeIn = Approach(fadeIn, 0, dt * 2.5)
 		Local fade# = fadeIn
 		If deathT > 0 Then fade = Min(1, deathT / 0.4)
-		If doneT > 0 Then fade = Min(1, Max(0, (doneT - 0.4) / 0.8))
+		If doneT > 0 Then fade = Clamp((doneT - 0.4) / 0.8, 0, 1)
 		UpdateHudFlash(dt)
 		RenderWorld
 		SetFade(fade)
@@ -180,7 +176,7 @@ End Function
 
 Function UpdateHudFlash(dt#)
 	If gPulseFlash > 0
-		gPulseFlash = Max(0, gPulseFlash - dt * 2)
+		gPulseFlash = Approach(gPulseFlash, 0, dt * 2)
 		ShowEntity gDimQuad
 		EntityColor gDimQuad, ACC_R, ACC_G, ACC_B
 		EntityBlend gDimQuad, 3
@@ -285,39 +281,42 @@ Function PauseMenu()
 	ShowPointer
 	If gHintQuad Then HideEntity gHintQuad
 	ChannelVolume chMusic, gMusicLevel * 0.3
-	gMenuSel = 0
-	MenuReset(4)
+	FlushMouse
 	Local result = -1
 	Repeat
-		MenuInputBegin()
 		RenderWorld
 		ShowEntity gDimQuad : EntityColor gDimQuad, 6, 8, 12 : EntityBlend gDimQuad, 1 : EntityAlpha gDimQuad, 0.55
 		ShowEntity gPanelQuad : HudRect(gPanelQuad, 0, 0, S(430), gH)
 		SetFade(0)
 		DrawMenuHeader("Paused  -  Chamber 0" + gLevel + "  " + gLevelName)
-		Local x = S(60), y = S(230), st = S(54)
-		MenuItem(0, x, y, "Resume", fBig)
-		MenuItem(1, x, y + st, "Restart chamber", fBig)
-		MenuItem(2, x, y + st * 2, "Settings", fBig)
-		MenuItem(3, x, y + st * 3, "Quit to menu", fBig)
+		Local x = S(60)
 		Col(130, 134, 142)
 		TextL(x, gH - S(140), "WASD move    Space jump / climb    Mouse look", fTiny)
 		TextL(x, gH - S(118), "LMB tether / throw    RMB hold: pulse    E carry", fTiny)
 		TextL(x, gH - S(96), "R let go of the rope with a jump    Ctrl lower", fTiny)
+		; The Escape that opened the pause is not taken as Back: a GUI just shown takes no keys in its first frame.
+		Local choice = 0
+		GuiBegin
+		GuiPanel "pause", 56, 216, 318, 278
+			If Pressed("Resume", "primary") Then choice = 1
+			If Pressed("Restart chamber") Then choice = 2
+			If Pressed("Settings") Then choice = 3
+			If Pressed("Quit to menu") Then choice = 4
+		GuiEndPanel
+		GuiEnd
 		Flip
 		If gAutoTest
 			gPageTime = gPageTime + 1.0 / 60
 			If gPageTime > 0.8 Then SaveShot("30_pause") : gPageTime = 0 : Exit
 		EndIf
-		If KeyHit(K_ESC) Or MouseHit(2) Then result = -1 : Exit
-		Select gMenuActivated
-			Case 0 : result = -1 : Exit
-			Case 1 : result = RESULT_RESTART : Exit
-			Case 2
+		If GuiBack() Or MouseHit(2) Then choice = 1
+		Select choice
+			Case 1 : result = -1 : Exit
+			Case 2 : result = RESULT_RESTART : Exit
+			Case 3
 				HideEntity gDimQuad
 				SettingsPage(True)
-				MenuReset(4)
-			Case 3 : result = RESULT_MENU : Exit
+			Case 4 : result = RESULT_MENU : Exit
 		End Select
 	Forever
 	HideEntity gPanelQuad : HideEntity gDimQuad
@@ -333,13 +332,11 @@ End Function
 
 Function CompleteScreen(n, best)
 	ShowPointer
-	gMenuSel = 0
-	MenuReset(2)
+	FlushKeys : FlushMouse
 	Local t# = 0, lastT = MilliSecs()
 	Repeat
 		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		t = t + dt
-		MenuInputBegin()
 		SetBuffer BackBuffer()
 		ClsColor 236, 238, 242 : Cls
 		gBright = Min(1, t * 2)
@@ -358,33 +355,21 @@ Function CompleteScreen(n, best)
 		TextC(cx, cy + S(22), bl + "      Falls  " + gDeaths, fSmall)
 		Local nextLabel$ = "Next chamber"
 		If n = LEVEL_COUNT Then nextLabel = "Finish"
-		; menu items in dark on light
-		gMenuX(0) = cx - S(140) : gMenuY(0) = cy + S(86) : gMenuW(0) = S(280) : gMenuH(0) = S(48)
-		gMenuX(1) = cx - S(140) : gMenuY(1) = cy + S(142) : gMenuW(1) = S(280) : gMenuH(1) = S(48)
-		For i = 0 To 1
-			If i = gMenuSel
-				Col(34, 36, 42)
-			Else
-				Col(214, 216, 222)
-			EndIf
-			Rect gMenuX(i), gMenuY(i), gMenuW(i), gMenuH(i), 1
-			If i = gMenuSel
-				Col(ACC_R, ACC_G, ACC_B)
-			Else
-				Col(60, 64, 72)
-			EndIf
-			If i = 0
-				TextC(cx, gMenuY(i) + S(10), nextLabel, fMed)
-			Else
-				TextC(cx, gMenuY(i) + S(10), "Main menu", fMed)
-			EndIf
-		Next
+		Local choice = 0
+		GuiBegin
+		GuiPanel "complete", 0, 146, 288, 128, "center"
+			If Pressed(nextLabel, "dark") Then choice = 1
+			If Pressed("Main menu", "light") Then choice = 2
+		GuiEndPanel
+		GuiEnd
 		If gShots And t > 0.9 Then SaveShot("2" + n + "_complete")
 		UpdateMusic(dt)
 		Flip
 		If gAutoTest And t > 1.3 Then Return RESULT_DONE
-		If gMenuActivated = 0 And t > 0.3 Then Return RESULT_DONE
-		If gMenuActivated = 1 Or KeyHit(K_ESC) Then Return RESULT_MENU
+		; Enter or Space with no button chosen by the keys goes on, as the dark button says
+		If KeyHit(K_ENTER) + KeyHit(K_SPACE) > 0 And GuiWantsKeys() = 0 And t > 0.3 Then choice = 1
+		If choice = 1 Then Return RESULT_DONE
+		If choice = 2 Or GuiBack() Then Return RESULT_MENU
 	Forever
 End Function
 
