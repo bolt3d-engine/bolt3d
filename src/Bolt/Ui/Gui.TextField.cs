@@ -64,6 +64,9 @@ public sealed partial class Gui
                 keysId = null;
         }
         bool focused = keysId == id;
+        // A key held while the field had no keys does not repeat when it gets them back: it needs a new press.
+        if (!focused)
+            state.RepeatKey = null;
         if (focused)
         {
             keysSeen = true;
@@ -152,6 +155,9 @@ public sealed partial class Gui
             {
                 repeat = held;
                 state.RepeatAt += RepeatInterval;
+                // After a stall, start again from now instead of acting every frame to catch up.
+                if (state.RepeatAt <= input.Time)
+                    state.RepeatAt = input.Time + RepeatInterval;
             }
         }
         bool Acts(Key key) => pressed.Contains(key) || repeat == key;

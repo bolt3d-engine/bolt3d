@@ -108,6 +108,52 @@ public sealed class GuiTextFieldTests
     }
 
     [Fact]
+    public void A_held_Backspace_does_not_catch_up_after_a_stall()
+    {
+        using var t = new GuiTesting();
+        string value = "abcdefgh";
+        Focus(t, ref value);
+        RunField(t, ref value, Keys([Key.End]), out _);
+        RunField(t, ref value, Keys([Key.Backspace]), out _);
+        RunField(t, ref value, Keys([], [Key.Backspace], time: 0.6), out _);
+        Assert.Equal("abcdef", value);
+        // A stall from 0.6 to 3.0: one more character, then nothing until 1/30 s has passed.
+        RunField(t, ref value, Keys([], [Key.Backspace], time: 3.0), out _);
+        Assert.Equal("abcde", value);
+        Assert.False(RunField(t, ref value, Keys([], [Key.Backspace], time: 3.0 + 1.0 / 144), out _));
+        Assert.False(RunField(t, ref value, Keys([], [Key.Backspace], time: 3.0 + 2.0 / 144), out _));
+        Assert.Equal("abcde", value);
+        Assert.True(RunField(t, ref value, Keys([], [Key.Backspace], time: 3.0 + 1.0 / 30 + 0.001), out _));
+        Assert.Equal("abcd", value);
+    }
+
+    [Fact]
+    public void A_key_held_through_losing_focus_waits_for_a_new_press()
+    {
+        using var t = new GuiTesting();
+        string value = "hello";
+        var rect = Focus(t, ref value);
+        RunField(t, ref value, Keys([Key.End]), out _);
+        RunField(t, ref value, Keys([Key.Backspace]), out _);
+        Assert.Equal("hell", value);
+        // A click elsewhere with Backspace held, then a click back on the field, still held.
+        RunField(t, ref value, GuiTesting.Input(new Vector2(5, 5), down: true, pressed: true,
+            keysDown: [Key.Backspace], time: 0.1), out _);
+        Assert.False(t.Gui.WantsKeys);
+        RunField(t, ref value, GuiTesting.Input(new Vector2(5, 5), released: true, keysDown: [Key.Backspace],
+            time: 0.2), out _);
+        RunField(t, ref value, GuiTesting.Input(RightEnd(rect), down: true, pressed: true, keysDown: [Key.Backspace],
+            time: 1.0), out _);
+        Assert.True(t.Gui.WantsKeys);
+        foreach (double time in new[] { 1.1, 1.6, 2.0, 3.0 })
+            RunField(t, ref value, GuiTesting.Input(RightEnd(rect), keysDown: [Key.Backspace], time: time), out _);
+        Assert.Equal("hell", value);
+        // A new press acts.
+        RunField(t, ref value, Keys([Key.Backspace], time: 3.1), out _);
+        Assert.Equal("hel", value);
+    }
+
+    [Fact]
     public void A_held_Right_moves_the_caret_after_a_delay()
     {
         using var t = new GuiTesting();
