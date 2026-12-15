@@ -15,12 +15,19 @@ internal sealed class GuiState : IDisposable
 
     readonly List<(string Kind, string Id, IDisposable Scope)> blocks = [];
     readonly Dictionary<string, (DateTime Time, Theme Theme)> themeFiles = new(StringComparer.Ordinal);
-    readonly Dictionary<string, int> sounds = new(StringComparer.Ordinal);   // full path -> the run's sound handle
+    readonly Dictionary<string, Bolt.Audio.Sound> sounds = new(StringComparer.Ordinal);   // path -> the sound, with no handle
     Gui? gui;
     BlitzRuntime? runtime;
     Theme? theme;
-    string? themeSource;   // what GuiTheme last set: "dark", "light", or a file's full path and write time
-    bool styled;           // GuiStyle changed the theme since
+    string? themeSource;   // what GuiTheme last set: "dark" or "light" and the program's folder, or a file's full path and write time
+    Func<Theme>? makeTheme;   // makes a fresh copy of that theme
+    // The GuiStyle calls made on the theme since GuiTheme last gave a fresh copy, in order. A program that sets its theme
+    // and styles every frame (GuiTheme, then the same GuiStyle calls) keeps the theme it has: GuiTheme of the same theme
+    // starts a replay (replayed >= 0), each GuiStyle that repeats the next recorded call only moves it on, and the theme
+    // is made afresh only when the calls differ, or when the theme is used before they are all repeated
+    // (CompleteReplay). So the GUI's lookups stay cached.
+    readonly List<(string Key, string Value)> styles = [];
+    int replayed = -1;
     bool keysEnabled = true;
     bool begunThisFrame, begunLastFrame;   // a GuiBegin since the last Flip, and between the two Flips before it
     bool endedThisFrame, endedLastFrame;   // the same for GuiEnd
@@ -66,7 +73,11 @@ internal sealed class GuiState : IDisposable
 
     /// <summary>The GUI's theme: the dark built-in until GuiTheme sets one. Always the run's own copy, which GuiStyle may
     /// change.</summary>
-    public Theme ThemeOf(BlitzRuntime runtime) => theme ??= Builtin(runtime, Theme.Dark);
+    public Theme ThemeOf(BlitzRuntime runtime)
+    {
+        CompleteReplay();
+        return theme ??= Builtin(runtime, Theme.Dark);
+    }
 
     /// <summary>A run's copy of a built-in theme: its font, image and sound paths are found in the program's current
     /// folder (as LoadImage finds a file), not the process's.</summary>
@@ -80,8 +91,9 @@ internal sealed class GuiState : IDisposable
 
     /// <summary>GuiTheme: <c>dark</c> or <c>light</c> (any case) is a built-in theme, any other name a theme file (found
     /// as LoadImage finds one). A file is read once per full path and last write time, and a theme set again unchanged
-    /// (no GuiStyle since) is kept as it is, so a program may set its theme every frame. Otherwise the GUI gets a fresh
-    /// copy: a theme set again loses the GuiStyle changes made to it.</summary>
+    /// is kept as it is, so a program may set its theme every frame; so may it make the same GuiStyle calls after it
+    /// (<see cref="styles"/>). Otherwise the GUI gets a fresh copy: a theme set again loses the GuiStyle changes made to
+    /// it.</summary>
     public void SetTheme(BlitzRuntime runtime, string name)
     {
         string source;
@@ -89,10 +101,10 @@ internal sealed class GuiState : IDisposable
         switch (name.ToLowerInvariant())
         {
             case "dark":
-                (source, make) = ("dark", () => Builtin(runtime, Theme.Dark));
+                (source, make) = ("dark|" + FileState.Of(runtime).CurrentDirectory, () => Builtin(runtime, Theme.Dark));
                 break;
             case "light":
-                (source, make) = ("light", () => Builtin(runtime, Theme.Light));
+                (source, make) = ("light|" + FileState.Of(runtime).CurrentDirectory, () => Builtin(runtime, Theme.Light));
                 break;
             default:
                 var path = BlitzPath.ResolveForReading(runtime, name);
@@ -103,13 +115,36 @@ internal sealed class GuiState : IDisposable
                 make = () => LoadThemeFile(name, path, time).Clone();
                 break;
         }
-        if (source == themeSource && !styled && theme != null)
+        if (source == themeSource && theme != null)
+        {
+            replayed = styles.Count > 0 ? 0 : -1;
             return;
+        }
         theme = make();
         themeSource = source;
-        styled = false;
+        makeTheme = make;
+        styles.Clear();
+        replayed = -1;
         if (gui != null)
             gui.Theme = theme;
+    }
+
+    /// <summary>Ends a replay of the GuiStyle calls (see <see cref="styles"/>) before the theme is used or changed: when
+    /// not all of them were repeated, the theme is made afresh with those that were.</summary>
+    void CompleteReplay()
+    {
+        if (replayed < 0)
+            return;
+        if (replayed < styles.Count)
+        {
+            styles.RemoveRange(replayed, styles.Count - replayed);
+            theme = makeTheme!();
+            foreach (var (key, value) in styles)
+                theme[key] = value;
+            if (gui != null)
+                gui.Theme = theme;
+        }
+        replayed = -1;
     }
 
     /// <summary>A theme file as read, from the cache while its write time is the same.</summary>
@@ -139,6 +174,11 @@ internal sealed class GuiState : IDisposable
     /// <summary>GuiStyle: one key of the current theme (the run's own copy), checked by the engine.</summary>
     public void Style(BlitzRuntime runtime, string key, string value)
     {
+        if (replayed >= 0 && replayed < styles.Count && styles[replayed] == (key, value))
+        {
+            replayed++;   // the theme has it already
+            return;
+        }
         try
         {
             ThemeOf(runtime)[key] = value;
@@ -147,7 +187,7 @@ internal sealed class GuiState : IDisposable
         {
             throw new BlitzRuntimeException(e.Message, e);
         }
-        styled = true;
+        styles.Add((key, value));
     }
 
     /// <summary>GuiKeys: whether keys and the gamepad move between the GUI's controls.</summary>
@@ -162,28 +202,25 @@ internal sealed class GuiState : IDisposable
         }
     }
 
-    /// <summary>A theme sound asked for by a click: loaded once per path through the run's sounds, played at the
-    /// default volume. One that cannot be loaded stops the program.</summary>
+    /// <summary>A theme sound asked for by a click: loaded once per path through the run's sounds, but with no handle (a
+    /// program's handles are its own), and played at the default volume. One that cannot be loaded stops the
+    /// program.</summary>
     void PlaySound(string path)
     {
         var audio = BlitzAudio.Of(runtime!);
-        if (!sounds.TryGetValue(path, out int handle))
+        if (!sounds.TryGetValue(path, out var sound))
         {
-            handle = audio.Load(path, is3D: false);
-            if (handle == 0)
-                throw new BlitzRuntimeException($"Theme sound \"{path}\" could not be loaded");
-            sounds[path] = handle;
+            sound = audio.LoadOwn(path) ?? throw new BlitzRuntimeException($"Theme sound \"{path}\" could not be loaded");
+            sounds[path] = sound;
         }
-        if (audio.Sound(handle) is { } sound)
-        {
-            audio.Play(sound);
-            ThemeSoundsPlayed++;
-        }
+        audio.PlayOwn(sound);
+        ThemeSoundsPlayed++;
     }
 
     /// <summary>The run's GUI for a control or a block: only inside a GUI frame.</summary>
     public Gui InFrameOf(BlitzRuntime runtime)
     {
+        CompleteReplay();
         var current = Of(runtime);
         if (!InFrame)
             throw new BlitzRuntimeException("Gui commands need GuiBegin first");
@@ -197,6 +234,7 @@ internal sealed class GuiState : IDisposable
     /// click that opened it presses nothing under the pointer.</summary>
     public void Begin(BlitzRuntime runtime)
     {
+        CompleteReplay();
         var current = Of(runtime);
         CheckNoFrame();
         var input = runtime.Host.ReadGuiInput();
@@ -224,6 +262,7 @@ internal sealed class GuiState : IDisposable
     /// is begun again).</summary>
     public void End(BlitzRuntime runtime)
     {
+        CompleteReplay();
         var current = Of(runtime);
         if (!InFrame)
             throw new BlitzRuntimeException("GuiEnd without GuiBegin");
@@ -293,7 +332,9 @@ internal sealed class GuiState : IDisposable
         runtime = null;
         theme = null;
         themeSource = null;
-        styled = false;
+        makeTheme = null;
+        styles.Clear();
+        replayed = -1;
         keysEnabled = true;
         themeFiles.Clear();
         sounds.Clear();   // the sounds themselves are the run's, freed with its other sounds

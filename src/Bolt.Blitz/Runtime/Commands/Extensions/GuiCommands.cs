@@ -199,8 +199,8 @@ public static class GuiCommands
     // ----- looks -----
 
     /// <summary>GuiTheme name$: the GUI's theme: <c>"dark"</c> (the default) or <c>"light"</c>, or a theme file of
-    /// <c>key = value</c> lines, found as LoadImage finds a file. Setting the same theme every frame is cheap: a file is
-    /// read again only when it changes.</summary>
+    /// <c>key = value</c> lines, found as LoadImage finds a file. Setting the same theme every frame is cheap, with the
+    /// same GuiStyle calls after it too: a file is read again only when it changes, and the theme is kept.</summary>
     [BlitzCommand] public static void GuiTheme(BlitzRuntime runtime, string name) =>
         runtime.State<GuiState>().SetTheme(runtime, name);
 

@@ -107,12 +107,68 @@ public sealed class GuiCommandTests
             Assert.Equal(builtin, state.ThemeOf(rt)["button.color"]);
             GuiCommands.GuiStyle(rt, "button.color", "#ff0000");
         }
-        Assert.Equal(builtin, Theme.Dark["button.color"]);
+        // A run's styles stay in it: the next run's theme has none.
         using (var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions()))
         {
             GuiCommands.GuiTheme(rt, "dark");
             Assert.Equal(builtin, rt.State<GuiState>().ThemeOf(rt)["button.color"]);
         }
+    }
+
+    /// <summary>A program that sets its theme and the same styles every frame keeps one theme object, so the GUI's
+    /// lookups stay cached. Styles that differ, or fewer of them before the theme is used, give a fresh theme with only
+    /// the styles made since GuiTheme.</summary>
+    [Fact] public void GuiTheme_and_the_same_GuiStyle_calls_every_frame_keep_the_theme()
+    {
+        using var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions());
+        var state = rt.State<GuiState>();
+        void Frame(params (string Key, string Value)[] styles)
+        {
+            GuiCommands.GuiTheme(rt, "dark");
+            foreach (var (key, value) in styles)
+                GuiCommands.GuiStyle(rt, key, value);
+        }
+        Frame(("button.color", "#ff0000"), ("panel.color", "#00ff00"));
+        var theme = state.ThemeOf(rt);
+        for (int i = 0; i < 5; i++)
+        {
+            Frame(("button.color", "#ff0000"), ("panel.color", "#00ff00"));
+            Assert.Same(theme, state.ThemeOf(rt));
+        }
+        Assert.Equal("#ff0000", theme["button.color"]);
+        Assert.Equal("#00ff00", theme["panel.color"]);
+
+        // Only the first style this time: the theme is made afresh without the second.
+        Frame(("button.color", "#ff0000"));
+        var fewer = state.ThemeOf(rt);
+        Assert.NotSame(theme, fewer);
+        Assert.Equal("#ff0000", fewer["button.color"]);
+        Assert.Equal(Theme.Dark["panel.color"], fewer["panel.color"]);
+
+        // A different value: afresh, with the styles before it repeated.
+        Frame(("button.color", "#ff0000"), ("panel.color", "#0000ff"));
+        var other = state.ThemeOf(rt);
+        Assert.Equal("#ff0000", other["button.color"]);
+        Assert.Equal("#0000ff", other["panel.color"]);
+        Frame(("button.color", "#ff0000"), ("panel.color", "#0000ff"));
+        Assert.Same(other, state.ThemeOf(rt));
+    }
+
+    /// <summary>A built-in theme's base folder is fixed when it is made; after ChangeDir, GuiTheme of the same built-in
+    /// gives one based in the new folder.</summary>
+    [Fact] public void GuiTheme_after_ChangeDir_bases_a_built_in_theme_in_the_new_folder()
+    {
+        using var folder = new TempFolder();
+        Directory.CreateDirectory(folder.Path("sub"));
+        using var rt = folder.Runtime();
+        var state = rt.State<GuiState>();
+        static string Trim(string path) => path.TrimEnd(Path.DirectorySeparatorChar);
+        GuiCommands.GuiTheme(rt, "dark");
+        Assert.Equal(Trim(Path.GetFullPath(folder.Path(""))), Trim(state.ThemeOf(rt).BaseFolder));
+        FileCommands.ChangeDir(rt, "sub");
+        Assert.Equal(Trim(Path.GetFullPath(folder.Path(""))), Trim(state.ThemeOf(rt).BaseFolder));
+        GuiCommands.GuiTheme(rt, "dark");
+        Assert.Equal(Trim(Path.GetFullPath(folder.Path("sub"))), Trim(state.ThemeOf(rt).BaseFolder));
     }
 
     /// <summary>A built-in theme's font, image and sound paths are found in the program's folder, not the

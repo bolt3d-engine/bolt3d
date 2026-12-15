@@ -384,14 +384,16 @@ public sealed class GuiControlTests
         {
             File.WriteAllText(Path.Combine(folder, "t.txt"), "button.sound = click.wav\n");
             File.WriteAllBytes(Path.Combine(folder, "click.wav"), SilentWav());
-            var source = Frames("GuiTheme \"t.txt\"", "GuiTheme \"t.txt\" : Print GuiButton(\"Go\") + \" \" + ProbeGuiThemeSounds()");
+            // The sound and its channel take no handles: the program's handles are its own.
+            var source = Frames("GuiTheme \"t.txt\"",
+                "GuiTheme \"t.txt\" : Print GuiButton(\"Go\") + \" \" + ProbeGuiThemeSounds() + \" \" + ProbeAudioHandles()");
             var output = GraphicsRun.RunWith(source, o =>
             {
                 o.WorkingDirectory = folder;
                 o.Mute = true;
                 o.Commands.Add(typeof(GuiControlProbe));
             }, ClickOn(2)).Output;
-            Assert.Equal("0 0\n1 1\n0 1\n", output);
+            Assert.Equal("0 0 0\n1 1 0\n0 1 0\n", output);
         }
         finally
         {
@@ -506,6 +508,10 @@ public static class GuiControlProbe
 
     /// <summary>How many theme sounds the run's GUI played.</summary>
     [BlitzCommand] public static int ProbeGuiThemeSounds(BlitzRuntime runtime) => runtime.State<GuiState>().ThemeSoundsPlayed;
+
+    /// <summary>How many sounds and channels the run's handle table holds.</summary>
+    [BlitzCommand] public static int ProbeAudioHandles(BlitzRuntime runtime) =>
+        runtime.Handles.All<BlitzSound>().Count() + runtime.Handles.All<BlitzChannel>().Count();
 
     /// <summary>A key goes down and up on the window's own keyboard (a <see cref="Key"/> name).</summary>
     [BlitzCommand] public static void ProbeWindowKey(BlitzRuntime runtime, string key)
