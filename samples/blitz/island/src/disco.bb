@@ -193,7 +193,7 @@ End Function
 Function UpdateDisco(t#)
 	If Not Shown(discoRoot,Near(discoX,discoZ,40)) Then Return
 	; the beams are not fogged: from 32 m out they fade, gone at 40 m where the disco is hidden (no pop from the shallows)
-	Local fade#=Limit((40-Sqr((discoX-islandCamX)^2+(discoZ-islandCamZ)^2))/8,0,1)
+	Local fade#=Clamp((40-Dist(discoX,discoZ,islandCamX,islandCamZ))/8,0,1)
 	If fade<>discoFade Then FadeBeams fade
 	Local beat#=(t-discoStart)/0.4
 	Local b=Floor(beat), f#=beat-b                ; which beat, and how far into it

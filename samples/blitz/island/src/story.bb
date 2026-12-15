@@ -98,7 +98,7 @@ Function MakeBatKeys()
 	BatKey BAT_FLIES,wallX,wallY,wallZ
 	; it drops, turns over and swoops across the pool to the bottle, coming at the camera behind it
 	BatKey BAT_FLIES+0.45,wallX+0.6,wallY-0.9,wallZ-1.0
-	BatKey BAT_FLIES+1.2,Mix(wallX,barrelX,0.55),CAVE_FLOOR+1.9,Mix(wallZ,barrelZ,0.55)
+	BatKey BAT_FLIES+1.2,Lerp(wallX,barrelX,0.55),CAVE_FLOOR+1.9,Lerp(wallZ,barrelZ,0.55)
 	; the last metre across the camera's view from right to left (the camera looks along f, r is its right), through
 	; the bottle, and out of the picture on the left
 	Local fx#=-0.974, fz#=0.225, rx#=0.225, rz#=0.974
@@ -135,7 +135,7 @@ Function MakeBatKeys()
 	; past the palm by the brook's mouth (the coconut falls), then out over the shallows, away to sea
 	BatKey COCONUT_DROPS,coconutX+0.3,coconutY+0.5,coconutZ+0.3
 	x=brookX(brookCount-1) : z=brookZ(brookCount-1)
-	BatKey 49,Mix(x,boatX,0.45),3.5,Mix(z,boatZ,0.45)
+	BatKey 49,Lerp(x,boatX,0.45),3.5,Lerp(z,boatZ,0.45)
 	BatKey 53,boatX,6,boatZ
 	dx=boatX-x : dz=boatZ-z : l=Sqr(dx*dx+dz*dz)
 	BatKey 57,boatX+dx/l*22,9,boatZ+dz/l*22
@@ -159,7 +159,7 @@ End Function
 ; the bat's place at story time t, in batX, batY, batZ: a cubic through the keys (as the tour's camera moves)
 Function BatAt(t#)
 	Local k=0,which,span#,u#,a#,b#,v#
-	t=Limit(t,0,batKeyT(batKeys-1))
+	t=Clamp(t,0,batKeyT(batKeys-1))
 	While k<batKeys-2 And t>batKeyT(k+1) : k=k+1 : Wend
 	span=batKeyT(k+1)-batKeyT(k)
 	u=(t-batKeyT(k))/span
@@ -195,7 +195,7 @@ Function PoseBat(t#)
 	PositionEntity batAim,x,y,z
 	PointEntity bat,batAim
 	; the model flies upright: leaned forward into its flight; turning over from hanging as it drops off
-	Local turn#=Smooth(BAT_FLIES,BAT_FLIES+0.45,t)
+	Local turn#=SmoothStep(BAT_FLIES,BAT_FLIES+0.45,t)
 	RotateEntity bat,EntityPitch(bat)*0.5+40*turn,EntityYaw(bat),180*(1-turn)
 	SetAnimTime bat,((t-BAT_FLIES)*60*BAT_BEAT+BAT_FOLDED) Mod 75,3
 End Function
@@ -275,9 +275,9 @@ Function MakeStain()
 	LockBuffer TextureBuffer(tex)
 	For y=0 To 63
 		For x=0 To 63
-			d=Sqr((x-31.5)^2+(y-31.5)^2)/31.5
+			d=Dist(x,y,31.5,31.5)/31.5
 			edge=0.75+0.2*Sin(ATan2(y-31.5,x-31.5)*5)+0.08*Sin(ATan2(y-31.5,x-31.5)*11)
-			f=Limit((edge-d)/0.25,0,1)*0.92
+			f=Clamp((edge-d)/0.25,0,1)*0.92
 			WritePixelFast x,y,$FF000000+(Int(255-f*200) Shl 16)+(Int(255-f*225) Shl 8)+Int(255-f*245),TextureBuffer(tex)
 		Next
 	Next
@@ -491,7 +491,7 @@ Function UpdateStory(t#)
 	Next
 	If s>0
 		ShowEntity stain
-		a=Smooth(0,2.5,s)
+		a=SmoothStep(0,2.5,s)
 		ScaleEntity stain,0.2+0.8*a,1,0.2+0.8*a
 	EndIf
 
@@ -504,6 +504,6 @@ Function UpdateStory(t#)
 	EndIf
 	storyLastInto=islandInto
 	s=t-blindFrom
-	blinding=Smooth(0,BLIND_RISE,s)*(1-Smooth(BLIND_RISE+BLIND_HOLD,BLIND_RISE+BLIND_HOLD+BLIND_EASE,s))
+	blinding=SmoothStep(0,BLIND_RISE,s)*(1-SmoothStep(BLIND_RISE+BLIND_HOLD,BLIND_RISE+BLIND_HOLD+BLIND_EASE,s))
 	storyLast=t
 End Function

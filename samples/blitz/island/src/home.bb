@@ -36,7 +36,7 @@ Function HomeWall(r#,a#,inset#)
 	CaveWall i,a,inset
 	Local x0#=wallX, y0#=wallY, z0#=wallZ
 	CaveWall i+1,a,inset
-	wallX=Mix(x0,wallX,f) : wallY=Mix(y0,wallY,f) : wallZ=Mix(z0,wallZ,f)
+	wallX=Lerp(x0,wallX,f) : wallY=Lerp(y0,wallY,f) : wallZ=Lerp(z0,wallZ,f)
 End Function
 
 ; the floor `out` metres from the foot of the wall at ring r (side 1 north, -1 south), into the hall; in placeX,
@@ -246,7 +246,7 @@ End Function
 Function OnRock(r#,side,y#,off#)
 	Local ri=Floor(r)
 	; the wall's angle at that height (CaveWall: 0 north, 180 south, 90 the roof), leaving out its bulge
-	Local a#=ASin(Limit(y/caveH(ri)-0.3,-0.95,0.95))
+	Local a#=ASin(Clamp(y/caveH(ri)-0.3,-0.95,0.95))
 	If side<0 Then a=180-a
 	HomeWall r,a,1-off/caveW(ri)
 End Function
@@ -262,9 +262,9 @@ Function HangCloth(r0#,r1#,side,yTop#,yBottom#,t,n)
 		For i=0 To CLOTH_U
 			u=Float(i)/CLOTH_U
 			; on the north wall the hall's view runs from the higher ring to the lower: the picture the right way round
-			If side>0 Then r=Mix(r1,r0,u) Else r=Mix(r0,r1,u)
+			If side>0 Then r=Lerp(r1,r0,u) Else r=Lerp(r0,r1,u)
 			; it sags between the nails at u = 0, 0.5, 1, less further down
-			y=Mix(yTop,yBottom,w)-0.22*Abs(Sin(u*360))*(1-w*0.6)
+			y=Lerp(yTop,yBottom,w)-0.22*Abs(Sin(u*360))*(1-w*0.6)
 			off=0.07+(0.04+0.16*w)*(0.5+0.5*Sin(u*1080+n+Sin(u*500)*60))+0.05*w
 			OnRock r,side,y,off
 			v=AddVertex(s,wallX,wallY,wallZ,u,w)

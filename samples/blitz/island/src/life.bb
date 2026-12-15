@@ -84,14 +84,6 @@ Function LifeModel(file$,animated)
 	Return m
 End Function
 
-; the angle from a to b the short way round, in degrees
-Function TurnBy#(a#,b#)
-	Local d#=b-a
-	While d>180 : d=d-360 : Wend
-	While d<-180 : d=d+360 : Wend
-	Return d
-End Function
-
 ; the n-th place wanderer w goes to: round its home, no further than r, never twice in the same direction
 Function WanderPoint(w,k,r#)
 	Local a#=k*137.5+w*53+Jitter(w*31+k+7000)*40
@@ -113,14 +105,14 @@ Function Wander(w,t#,hx#,hz#,r#,speed#,turn#,leg#)
 	WanderPoint w,k+1,r : x1=wanderX : z1=wanderZ
 	earlier=ATan2(z0-zp,x0-xp)
 	heading=ATan2(z1-z0,x1-x0)
-	walk=Sqr((x1-x0)^2+(z1-z0)^2)/speed
+	walk=Dist(x0,z0,x1,z1)/speed
 	If s<turn
 		wanderX=x0 : wanderZ=z0
-		wanderHeading=earlier+TurnBy(earlier,heading)*Smooth(0,turn,s)
+		wanderHeading=earlier+AngleDiff(earlier,heading)*SmoothStep(0,turn,s)
 		wanderWalking=1
 	ElseIf s<turn+walk
 		f=(s-turn)/walk
-		wanderX=Mix(x0,x1,f) : wanderZ=Mix(z0,z1,f)
+		wanderX=Lerp(x0,x1,f) : wanderZ=Lerp(z0,z1,f)
 		wanderHeading=heading
 		wanderWalking=1
 	Else
@@ -197,7 +189,7 @@ Function BrookCrabRoute(k)
 	routeTime(k)=0
 	For j=0 To ROUTE-1
 		n=(j+1) Mod ROUTE
-		d=Sqr((routeX(k,n)-routeX(k,j))^2+(routeZ(k,n)-routeZ(k,j))^2)
+		d=Dist(routeX(k,j),routeZ(k,j),routeX(k,n),routeZ(k,n))
 		routeLeg(k,j)=d/0.55
 		If routeLeg(k,j)<0.9 Then routeLeg(k,j)=0.9  ; climbing up or down a stone takes a moment
 		routeTime(k)=routeTime(k)+routeRest(k,j)+routeLeg(k,j)
@@ -245,9 +237,9 @@ Function CrawlBrookCrab(k,t#)
 		AnimateCrab brookCrab(k),t+k*0.61,0
 	Else
 		f=(s-routeRest(k,j))/routeLeg(k,j)
-		x=Mix(routeX(k,j),routeX(k,n),f) : z=Mix(routeZ(k,j),routeZ(k,n),f)
+		x=Lerp(routeX(k,j),routeX(k,n),f) : z=Lerp(routeZ(k,j),routeZ(k,n),f)
 		If routeTop(k,j)>-999 Or routeTop(k,n)>-999
-			y=Mix(RouteY(k,j),RouteY(k,n),Smooth(0,1,f))    ; climbing up or down a stone
+			y=Lerp(RouteY(k,j),RouteY(k,n),SmoothStep(0,1,f))    ; climbing up or down a stone
 		Else
 			y=GroundY(x,z)
 		EndIf
@@ -401,7 +393,7 @@ Function FlapGull(k,angle#)
 		z=gullV(v,2)
 		If Abs(z)>8
 			side=Sgn(z) : d=Abs(z)-8 : y=gullV(v,1)-14
-			a=angle*Smooth(8,20,Abs(z))                        ; the root of the wing bends less
+			a=angle*SmoothStep(8,20,Abs(z))                        ; the root of the wing bends less
 			VertexCoords surf,v,gullV(v,0),14+y*Cos(a)+d*Sin(a),side*(8+d*Cos(a)-y*Sin(a))
 		EndIf
 	Next
@@ -474,7 +466,7 @@ Function UpdateDeer(t#)
 		PoseDeer 0,6,s-6
 	ElseIf s<11
 		PoseDeer 0,12,s-9
-		yaw=yaw+180*Smooth(9,11,s)            ; ...turning round to face the other
+		yaw=yaw+180*SmoothStep(9,11,s)            ; ...turning round to face the other
 	Else
 		PoseDeer 0,12,s-9
 		yaw=yaw+180
@@ -610,8 +602,8 @@ Function UpdateLife(t#)
 			h=9+k*1.4+0.8*Sin(t*25+k*60)
 			PositionEntity gull(k),x,h,z
 			If k Mod 2 Then RotateEntity gull(k),0,a+180,-24 Else RotateEntity gull(k),0,a,24    ; along the circle, the inner wing down
-			flap=Smooth(0.55,0.75,Abs(Sin(t*22+k*71)))      ; beating its wings or gliding
-			FlapGull k,Mix(-24,30*Sin(t*1080+k*45)-20,flap) ; the model's wings are raised: level at -28
+			flap=SmoothStep(0.55,0.75,Abs(Sin(t*22+k*71)))      ; beating its wings or gliding
+			FlapGull k,Lerp(-24,30*Sin(t*1080+k*45)-20,flap) ; the model's wings are raised: level at -28
 		EndIf
 	Next
 
