@@ -124,8 +124,7 @@ Function PanelInput(click)
 		If b = 1 Then PanelTake = PanelTake - 1
 		If b = 2 Then PanelTake = PanelTake + 1
 	EndIf
-	If PanelTake > m Then PanelTake = m
-	If PanelTake < 0 Then PanelTake = 0
+	PanelTake = Clamp(PanelTake, 0, m)
 	If enter Or (click And b = 3) Then ConfirmTake()
 End Function
 

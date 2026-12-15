@@ -8,12 +8,12 @@ namespace Bolt.Blitz.SmokeTests;
 /// <summary>Dustline (samples/blitz/games/dustline/main.bb), the colony-economy game: its self-test, its bots (<c>-- autotest</c>:
 /// a careful, a greedy and an idle player run headless through the same build and take functions a person uses), every
 /// screen shown once (<c>autotest quick</c>), and the real menus driven by keys. Each run is in a temporary copy of the
-/// game's folder (the game writes screenshots, settings.cfg and best.sav beside itself).</summary>
+/// game's folder (the game writes screenshots and its preferences, <c>.prefs</c>, beside itself).</summary>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
 public sealed class DustlineTests(ITestOutputHelper log)
 {
-    const int Esc = 1, Enter = 28, Down = 208;
+    const int Esc = 1, Enter = 28, Up = 200, Down = 208;
 
     static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
 
@@ -23,7 +23,7 @@ public sealed class DustlineTests(ITestOutputHelper log)
     {
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from))
-            if (Path.GetFileName(file) is not ("settings.cfg" or "best.sav"))
+            if (Path.GetFileName(file) != ".prefs")
                 File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
         foreach (var folder in Directory.EnumerateDirectories(from))
             if (Path.GetFileName(folder) != "shots")
@@ -107,7 +107,8 @@ public sealed class DustlineTests(ITestOutputHelper log)
 
     /// <summary>The real game, steered by keys only: menu, New game, the rocket panel, play for a few seconds, Esc for the
     /// pause menu, Quit to menu, Quit. The game prints each change of screen (and what the rocket panel took) when given
-    /// the word <c>trace</c>; each key is pressed a few frames after its line appears.</summary>
+    /// the word <c>trace</c>; each key is pressed a few frames after its line appears. The menus are Bolt's GUI, where no
+    /// button has the focus until a key moves it: Down goes to the first, Up to the last.</summary>
     [Fact]
     public void The_menus_work_by_keyboard()
     {
@@ -133,11 +134,11 @@ public sealed class DustlineTests(ITestOutputHelper log)
             }
             // a stuck run must fail, not hang: the window is closed after 40 seconds
             _ = Task.Delay(TimeSpan.FromSeconds(40)).ContinueWith(_ => host.InjectClose());
-            Step("state 1", 1, 5, Enter);                                  // main menu: New game
+            Step("state 1", 1, 5, Down, Enter);                            // main menu: New game
             Step("state 4", 1, 5, Enter);                                  // play: the rocket panel, take them
             Step("took 4", 1, 240, Esc);                                   // four seconds of play, then pause
-            Step("state 5", 1, 5, Down, Down, Enter);                      // pause menu: Quit to menu
-            Step("state 1", 2, 5, Down, Down, Down, Enter);                // main menu: Quit
+            Step("state 5", 1, 5, Down, Down, Down, Enter);                // pause menu: Quit to menu
+            Step("state 1", 2, 5, Up, Enter);                              // main menu: Quit, the last
         });
         Assert.Equal(["state 1", "state 4", "took 4", "state 5", "state 1"],
             output.Split('\n', StringSplitOptions.RemoveEmptyEntries));

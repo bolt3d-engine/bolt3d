@@ -70,8 +70,8 @@ Function NthWord$(s$, n)
 End Function
 
 ReadCommandLine()
-; The saved window size (WindowW/WindowH list in save.bb). The test modes use 1280x720 and never read the files.
-If SelfTestMode = 0 And AutoTest = 0 And ShotMode = 0 Then LoadSettings() : LoadBest() : SavingOn = 1
+; The saved window size (WindowW/WindowH list in save.bb). The test modes use 1280x720 and never read the preferences.
+If SelfTestMode = 0 And AutoTest = 0 And ShotMode = 0 Then LoadSettings() : SavingOn = 1
 If ShotW > 0 Then Graphics3D ShotW, ShotH, 0, 2 Else Graphics3D WindowW(WindowSize), WindowH(WindowSize), 0, 2
 AppTitle "Dustline"
 SetBuffer BackBuffer()
@@ -254,23 +254,20 @@ Function ScreenShots()
 	ScreensInit()
 	DrawLoading 0.6 : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_loading.bmp"
 	ShotState ST_MENU, "screen_menu"
-	BestDays = 24 : SetupState ST_MENU : MenuSel = 1
-	DrawState ST_MENU : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_menu_best.bmp"
-	SettingsBack = ST_MENU : SetupState ST_SETTINGS : MenuSel = 2 : WindowSize = 4
-	DrawState ST_SETTINGS : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_settings.bmp"
+	BestDays = 24 : ShotState ST_MENU, "screen_menu_best"
+	SettingsBack = ST_MENU : WindowSize = 4 : ShotState ST_SETTINGS, "screen_settings"
 	WindowSize = 3
 	ShotState ST_CREDITS, "screen_credits"
 	ShotState ST_PAUSE, "screen_pause"
-	SettingsBack = ST_PAUSE : SetupState ST_SETTINGS : MenuSel = 0
-	DrawState ST_SETTINGS : SaveBuffer BackBuffer(), "shots/" + ShotPrefix + "screen_settings_pause.bmp"
+	SettingsBack = ST_PAUSE : ShotState ST_SETTINGS, "screen_settings_pause"
 	Money = 5230 : Day = 24 : GameResult = GR_WON : NewBestWin = 1
 	ShotState ST_WON, "screen_won"
 	GameResult = GR_LOST : LoseReason = "Two paydays in debt" : Money = -480
 	ShotState ST_LOST, "screen_lost"
 End Function
 
+; Draws a screen once (its GUI too: no key is pressed, so nothing is chosen) and saves it.
 Function ShotState(s, name$)
-	SetupState s
 	DrawState s
 	SaveBuffer BackBuffer(), "shots/" + ShotPrefix + name + ".bmp"
 End Function

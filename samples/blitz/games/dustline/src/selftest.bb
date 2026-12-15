@@ -648,7 +648,7 @@ Function TestScene()
 		x = 10 : z = 10
 		; the tile corner between sides i and i + 1
 		lo = 10 + 0.5 * ((i = 0 Or i = 1) - (i = 2 Or i = 3)) : hi = 10 + 0.5 * ((i = 1 Or i = 2) - (i = 0 Or i = 3))
-		d = Sqr((SupX - lo) * (SupX - lo) + (SupZ - hi) * (SupZ - hi))
+		d = Dist(SupX, SupZ, lo, hi)
 		If Abs(d - 0.5) > 0.001 Then ok = 0
 	Next
 	Check "curve supports under the rail", ok, SupX + "," + SupZ
@@ -774,53 +774,21 @@ Function TestPlay()
 	Check "unpause from the start runs", Speed = 1, Speed
 End Function
 
-; Writes lines to a file (the checks make their own settings files).
-Function WriteTestFile(file$, a$, b$, c$, d$)
-	Local f = WriteFile(file)
-	WriteLine f, a : WriteLine f, b : WriteLine f, c : WriteLine f, d
-	CloseFile f
-End Function
-
+; The settings and the best result are preferences, which the checks never write (SavingOn is 0): they test what the
+; game does with the values instead.
 Function TestSave()
-	Local f$ = "selftest_settings.cfg"
-	; round trip
-	SoundVol = 0.3 : MusicVol = 1.0 : WindowSize = 0
-	ShadowsOn = 0
-	SaveSettingsTo f
+	; values from an old or hand-edited preferences file are brought into range
+	SoundVol = 7 : MusicVol = -2 : WindowSize = 99 : ShadowsOn = 5 : BestDays = -5
+	CleanSettings()
+	Check "settings out of range", Abs(SoundVol - 1.0) < 0.001 And Abs(MusicVol) < 0.001 And WindowSize = 3 And ShadowsOn = 1 And BestDays = 0, SoundVol + " " + MusicVol + " " + WindowSize + " " + ShadowsOn + " " + BestDays
+	SoundVol = 0.3 : MusicVol = 1.0 : WindowSize = 0 : ShadowsOn = 0 : BestDays = 24
+	CleanSettings()
+	Check "settings in range kept", Abs(SoundVol - 0.3) < 0.001 And Abs(MusicVol - 1.0) < 0.001 And WindowSize = 0 And ShadowsOn = 0 And BestDays = 24, SoundVol + " " + MusicVol + " " + WindowSize
 	DefaultSettings()
-	LoadSettingsFrom f
-	Check "settings round trip", Abs(SoundVol - 0.3) < 0.001 And Abs(MusicVol - 1.0) < 0.001 And WindowSize = 0 And ShadowsOn = 0, SoundVol + " " + MusicVol + " " + WindowSize
-	DeleteFile f
-	; no file: defaults
-	SoundVol = 0.1 : MusicVol = 0.1 : WindowSize = 0
-	LoadSettingsFrom "selftest_no_such_file.cfg"
-	Check "settings missing", Abs(SoundVol - 0.8) < 0.001 And Abs(MusicVol - 0.7) < 0.001 And WindowSize = 3 And WindowW(WindowSize) = 1280 And WindowH(WindowSize) = 720, SoundVol + " " + MusicVol + " " + WindowSize
-	; garbled: bad keys give defaults, a good one is kept
-	WriteTestFile f, "sound=abc", "", "window=99", "music=0.4"
-	SoundVol = 0.1 : WindowSize = 0
-	LoadSettingsFrom f
-	Check "settings garbled", Abs(SoundVol - 0.8) < 0.001 And WindowSize = 3 And Abs(MusicVol - 0.4) < 0.001, SoundVol + " " + MusicVol + " " + WindowSize
-	; a volume above 1 is clamped; "-2" and "-1" are not numbers here, so they give the defaults
-	WriteTestFile f, "sound=7", "music=-2", "window=-1", "extra=1"
-	LoadSettingsFrom f
-	Check "settings out of range", Abs(SoundVol - 1.0) < 0.001 And Abs(MusicVol - 0.7) < 0.001 And WindowSize = 3, SoundVol + " " + MusicVol + " " + WindowSize
-	DeleteFile f
-	DefaultSettings()
+	Check "settings defaults", Abs(SoundVol - 0.8) < 0.001 And Abs(MusicVol - 0.7) < 0.001 And WindowSize = 3 And WindowW(WindowSize) = 1280 And WindowH(WindowSize) = 720 And ShadowsOn = 1, SoundVol + " " + MusicVol + " " + WindowSize
+	Check "volume text", PercentText(0.8) = "80%" And PercentText(0) = "0%" And PercentText(1) = "100%", PercentText(0.8)
 	; window list
 	Check "window sizes", WindowW(0) = 640 And WindowH(0) = 480 And WindowW(1) = 800 And WindowW(2) = 1024 And WindowW(3) = 1280 And WindowW(4) = 1920 And WindowH(4) = 1080 And WINDOW_COUNT = 5
-	; best result
-	f = "selftest_best.sav"
-	BestDays = 24 : SaveBestTo f : BestDays = 0 : LoadBestFrom f
-	Check "best round trip", BestDays = 24, BestDays
-	WriteTestFile f, "days=abc", "", "", ""
-	BestDays = 9 : LoadBestFrom f
-	Check "best garbled", BestDays = 0, BestDays
-	WriteTestFile f, "days=-5", "", "", ""
-	LoadBestFrom f
-	Check "best negative", BestDays = 0, BestDays
-	DeleteFile f
-	BestDays = 9 : LoadBestFrom "selftest_no_such_best.sav"
-	Check "best missing", BestDays = 0, BestDays
 	; only a faster win is a new best
 	BestDays = 0
 	Check "first win is best", NoteWin(24) = 1 And BestDays = 24, BestDays
@@ -851,11 +819,11 @@ Function KitListed%(name$)
 	Return 0
 End Function
 
-; The loading list, the credits, and the screens' state changes. SavingOn stays 0: no game file is written.
+; The loading list, the credits, and the screens' state changes. SavingOn stays 0: no preference is written.
 Function TestScreens()
 	Local i, ok, bad$ = "", f, text$ = "", ln$
-	; what the game's own files look like before: the checks must leave them exactly so (they may exist from real play)
-	Local bestType = FileType("best.sav"), bestSize = FileSize("best.sav"), cfgType = FileType("settings.cfg"), cfgSize = FileSize("settings.cfg")
+	; what the game's preferences look like before: the checks must leave them exactly so (they may exist from real play)
+	Local prefsType = FileType(".prefs"), prefsSize = FileSize(".prefs"), best$ = Pref$("best days", "none")
 	; every model file is in the loading list, and the list names real files
 	ok = (CountKitFiles() = KIT_TOTAL)
 	For i = 0 To KIT_TOTAL - 1
@@ -907,22 +875,7 @@ Function TestScreens()
 	GameResult = GR_LOST : LoseReason = "Day 30 passed"
 	FinishGame()
 	Check "loss goes to lost screen", State = ST_LOST And BestDays = 24 And NewBestWin = 0, State + " best " + BestDays
-	Check "checks write no game files", FileType("best.sav") = bestType And FileSize("best.sav") = bestSize And FileType("settings.cfg") = cfgType And FileSize("settings.cfg") = cfgSize
+	Check "checks write no preferences", FileType(".prefs") = prefsType And FileSize(".prefs") = prefsSize And Pref$("best days", "none") = best, Pref$("best days", "none")
 	BestDays = 0 : GameResult = GR_NONE : Day = 1 : State = ST_LOADING
-	; settings steps: volume by a tenth, window by one size; Enter wraps, Left/Right stop at the ends
-	SoundVol = 0.8 : AdjustSetting 0, 1, 0 : AdjustSetting 0, 1, 0 : AdjustSetting 0, 1, 0
-	Check "volume stops at 100%", Abs(SoundVol - 1.0) < 0.001 And SettingText(0) = "100%", SoundVol
-	AdjustSetting 0, 1, 1
-	Check "Enter wraps volume to 0", Abs(SoundVol) < 0.001 And SettingText(0) = "0%", SoundVol
-	AdjustSetting 0, -1, 0
-	Check "volume stops at 0", Abs(SoundVol) < 0.001, SoundVol
-	MusicVol = 0.7 : AdjustSetting 1, -1, 0
-	Check "music steps down", Abs(MusicVol - 0.6) < 0.001 And SettingText(1) = "60%", SettingText(1)
-	WindowSize = 3 : AdjustSetting 2, 1, 0 : AdjustSetting 2, 1, 0
-	Check "window stops at the last size", WindowSize = 4 And SettingText(2) = "1920 x 1080", WindowSize
-	AdjustSetting 2, 1, 1
-	Check "Enter wraps window", WindowSize = 0 And SettingText(2) = "640 x 480", WindowSize
-	AdjustSetting 3, 1, 0
-	Check "shadows switch off", ShadowsOn = 0 And SettingText(3) = "Off", SettingText(3)
 	DefaultSettings()
 End Function

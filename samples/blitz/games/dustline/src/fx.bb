@@ -18,7 +18,7 @@ Function SpotTexture%(power#)
 	LockBuffer
 	For x = 0 To 63
 		For y = 0 To 63
-			d = Sqr((x - 31.5) * (x - 31.5) + (y - 31.5) * (y - 31.5)) / 31.5
+			d = Dist(x, y, 31.5, 31.5) / 31.5
 			a = 0
 			If d < 1 Then a = 255 * ((1 - d) ^ power)
 			WritePixelFast x, y, (a Shl 24) Or $FFFFFF
@@ -70,31 +70,20 @@ Function FreeFx()
 	For i = 0 To MAX_PUFFS : PfEnt(i) = 0 : PfLife(i) = 0 : Next
 End Function
 
-Function Smooth#(a#, b#, t#)
-	t = (t - a) / (b - a)
-	If t < 0 Then t = 0
-	If t > 1 Then t = 1
-	Return t * t * (3 - 2 * t)
-End Function
-
-Function Mix#(a#, b#, k#)
-	Return a + (b - a) * k
-End Function
-
 ; The sun by the time of day: up at dawn, across the sky, down after the rocket has left; then a blue night, light
 ; enough to play in.
 Function SyncDay()
 	Local t# = DayTick / Float(DAY_TICKS), k#, low#
-	k = (0.45 + 0.55 * Smooth(0, 0.07, t)) * (1 - Smooth(0.76, 0.86, t)) + 0.45 * Smooth(0.95, 1.0, t)
+	k = (0.45 + 0.55 * SmoothStep(0, 0.07, t)) * (1 - SmoothStep(0.76, 0.86, t)) + 0.45 * SmoothStep(0.95, 1.0, t)
 	Daylight = k
-	low = 1 - Smooth(0.02, 0.16, t) * (1 - Smooth(0.6, 0.8, t))      ; the sun stands low: longer shadows, warmer light
-	RotateEntity Sun, Mix(50, Mix(54, 30, low), k), Mix(140, Mix(118, 228, t / 0.8), k), 0
-	LightColor Sun, Mix(56, Mix(196, 206, low), k), Mix(70, Mix(184, 150, low), k), Mix(116, Mix(162, 108, low), k)
-	LightColor SkyLight, Mix(18, 34, k), Mix(24, 40, k), Mix(44, 56, k)
-	AmbientLight Mix(44, 78, k), Mix(48, 76, k), Mix(76, 90, k)
+	low = 1 - SmoothStep(0.02, 0.16, t) * (1 - SmoothStep(0.6, 0.8, t))      ; the sun stands low: longer shadows, warmer light
+	RotateEntity Sun, Lerp(50, Lerp(54, 30, low), k), Lerp(140, Lerp(118, 228, t / 0.8), k), 0
+	LightColor Sun, Lerp(56, Lerp(196, 206, low), k), Lerp(70, Lerp(184, 150, low), k), Lerp(116, Lerp(162, 108, low), k)
+	LightColor SkyLight, Lerp(18, 34, k), Lerp(24, 40, k), Lerp(44, 56, k)
+	AmbientLight Lerp(44, 78, k), Lerp(48, 76, k), Lerp(76, 90, k)
 	LightColor PadLight, 84 * (1 - k), 68 * (1 - k), 46 * (1 - k)
-	CameraFogColor Camera, Mix(16, HazeR * 0.62, k), Mix(18, HazeG * 0.62, k), Mix(36, HazeB * 0.62, k)
-	CameraClsColor Camera, Mix(16, HazeR * 0.62, k), Mix(18, HazeG * 0.62, k), Mix(36, HazeB * 0.62, k)
+	CameraFogColor Camera, Lerp(16, HazeR * 0.62, k), Lerp(18, HazeG * 0.62, k), Lerp(36, HazeB * 0.62, k)
+	CameraClsColor Camera, Lerp(16, HazeR * 0.62, k), Lerp(18, HazeG * 0.62, k), Lerp(36, HazeB * 0.62, k)
 	CameraFogRange Camera, CamDist + 8, CamDist + 34
 	LightShadowDistance Sun, CamDist * 1.5 + 8
 	LightShadows Sun, ShadowsOn
@@ -141,7 +130,7 @@ Function PlacePuff(i)
 	Local k# = PfAge(i) / PfLife(i), s# = PfSize(i) + PfGrow(i) * k
 	PositionEntity PfEnt(i), PfX(i), PfY(i), PfZ(i)
 	ScaleSprite PfEnt(i), s, s
-	EntityAlpha PfEnt(i), PfAlpha(i) * (1 - k) * Smooth(0, 0.12, k + 0.03)
+	EntityAlpha PfEnt(i), PfAlpha(i) * (1 - k) * SmoothStep(0, 0.12, k + 0.03)
 End Function
 
 ; A number -1..1 that differs from frame to frame (the simulation's Rand is left alone).
