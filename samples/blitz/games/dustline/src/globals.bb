@@ -1,25 +1,47 @@
 ; globals.bb - Dustline: the constants and the globals every part shares.
 
-; ---- The economy: tweaks, read once at the start, so that a run can try other values without editing the code
-; (bolt run main.bb --tweak cost/wage=20 -- autotest shows what they do to the bots' games). Named in capitals as
-; the constants they were: nothing changes them during a run. ----
-Global START_MONEY = TweakInt("money/start", 2000, 500, 10000)
-Global COST_TRACK = TweakInt("cost/track", 25, 5, 100)              ; a tile of line
-Global COST_STATION = TweakInt("cost/station", 300, 50, 1000)
-Global COST_DOME = TweakInt("cost/dome", 200, 50, 1000)
-Global COST_EXTRACTOR = TweakInt("cost/extractor", 250, 50, 1000)
-Global COST_TRAIN = TweakInt("cost/train", 400, 100, 2000)
-Global UPKEEP_TRAIN = TweakInt("cost/train-upkeep", 20, 0, 100)     ; a train, a day
-Global WAGE = TweakInt("cost/wage", 15, 0, 60)                      ; a colonist, a day
-Global PROD_ICE = TweakInt("production/ice", 3, 1, 10)              ; crates a worker makes a day
-Global PROD_ORE = TweakInt("production/ore", 2, 1, 10)
-Global PROD_CRYSTAL = TweakInt("production/crystal", 1, 1, 10)
-Global PRICE_ICE = TweakInt("price/ice", 10, 1, 100)                ; what the rocket pays for a crate
-Global PRICE_ORE = TweakInt("price/ore", 20, 1, 100)
-Global PRICE_CRYSTAL = TweakInt("price/crystal", 45, 1, 200)
-Global TRAIN_SPEED# = Tweak("train/speed", 2.0, 0.5, 6)              ; tiles per second
-Global OFFER_DAY1 = TweakInt("rocket/first-offer", 4, 1, 12)        ; colonists on day 1, one more every two days
-Global LEAVE_SHARE# = Tweak("colony/leave-share", 0.2, 0, 1)         ; who leaves at a payday in debt
+; ---- The economy: tweaks. ReadEconomyTweaks reads them at the start and again every frame of play (PlayTicks), so
+; a run can try other values without editing the code (bolt run main.bb --tweak cost/wage=20 -- autotest shows what
+; they do to the bots' games) and the F1 panel changes them while a game runs. Named in capitals as the constants
+; they were: only their tweaks change them. ----
+Global START_MONEY
+Global COST_TRACK
+Global COST_STATION
+Global COST_DOME
+Global COST_EXTRACTOR
+Global COST_TRAIN
+Global UPKEEP_TRAIN
+Global WAGE
+Global PROD_ICE
+Global PROD_ORE
+Global PROD_CRYSTAL
+Global PRICE_ICE
+Global PRICE_ORE
+Global PRICE_CRYSTAL
+Global TRAIN_SPEED#
+Global OFFER_DAY1
+Global LEAVE_SHARE#
+
+Function ReadEconomyTweaks()
+	START_MONEY = TweakInt("money/start", 2000, 500, 10000)
+	COST_TRACK = TweakInt("cost/track", 25, 5, 100)              ; a tile of line
+	COST_STATION = TweakInt("cost/station", 300, 50, 1000)
+	COST_DOME = TweakInt("cost/dome", 200, 50, 1000)
+	COST_EXTRACTOR = TweakInt("cost/extractor", 250, 50, 1000)
+	COST_TRAIN = TweakInt("cost/train", 400, 100, 2000)
+	UPKEEP_TRAIN = TweakInt("cost/train-upkeep", 20, 0, 100)     ; a train, a day
+	WAGE = TweakInt("cost/wage", 15, 0, 60)                      ; a colonist, a day
+	PROD_ICE = TweakInt("production/ice", 3, 1, 10)              ; crates a worker makes a day
+	PROD_ORE = TweakInt("production/ore", 2, 1, 10)
+	PROD_CRYSTAL = TweakInt("production/crystal", 1, 1, 10)
+	PRICE_ICE = TweakInt("price/ice", 10, 1, 100)                ; what the rocket pays for a crate
+	PRICE_ORE = TweakInt("price/ore", 20, 1, 100)
+	PRICE_CRYSTAL = TweakInt("price/crystal", 45, 1, 200)
+	TRAIN_SPEED# = Tweak("train/speed", 2.0, 0.5, 6)              ; tiles per second
+	OFFER_DAY1 = TweakInt("rocket/first-offer", 4, 1, 12)        ; colonists on day 1, one more every two days
+	LEAVE_SHARE# = Tweak("colony/leave-share", 0.2, 0, 1)         ; who leaves at a payday in debt
+End Function
+ReadEconomyTweaks()
 
 ; ---- Numbers fixed by the code (sizes of arrays and of the models) ----
 Const TRAIN_SEATS = 6, TRAIN_CARGO = 10

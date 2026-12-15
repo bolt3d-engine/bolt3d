@@ -270,6 +270,7 @@ End Function
 
 Function PlayTicks()
 	Local i
+	ReadEconomyTweaks()
 	For i = 1 To Speed : SimTick() : AudioWatch() : Next
 	If WaitingForPanel And PanelWasUp = 0 Then PanelTake = PanelMax() : PanelWasUp = 1
 End Function
