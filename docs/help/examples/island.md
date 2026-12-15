@@ -21,6 +21,8 @@ Run it from its own folder (the examples pane does); the media are found by rela
 - [EntityBody](command:EntityBody), [WorldGravity](command:WorldGravity) and [UpdateWorld](command:UpdateWorld): the bottle's shards, the cup and the coconut are physics bodies.
 - [ChannelLowPass](command:ChannelLowPass) and [WorldReverb](command:WorldReverb): the muffled wind and disco music, and the sound under water.
 - [CreateGodRays](command:CreateGodRays): the light shafts at the cave's mouth.
+- [Tweak](command:Tweak): free flight's speed and the loudness of each sound, tuned without editing: `bolt run main.bb --tweak fly/speed=12`.
+- [SmoothStep](command:SmoothStep), [Lerp](command:Lerp), [Clamp](command:Clamp) and [Dist](command:Dist): the fades between outside, cave and sea, and the sounds' loudness by distance.
 
 ## Media
 
