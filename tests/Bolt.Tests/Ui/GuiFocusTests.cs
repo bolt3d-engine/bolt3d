@@ -332,6 +332,51 @@ public sealed class GuiFocusTests
     }
 
     [Fact]
+    public void A_control_scrolled_into_view_stays_inside_the_region_s_padding()
+    {
+        using var t = new GuiTesting();
+        t.Gui.Theme = Theme.Parse("scroll.padding = 4\nscroll.ground-color = #101010\n");
+        var buttons = new Dictionary<string, Rect>();
+        Rect region = default;
+        void Frame(GuiInput input) => t.Run(g =>
+        {
+            using (g.Panel("p", 100, 100, 400, 500))
+            {
+                using (g.Scroll("list", 100))
+                    for (int i = 0; i < 12; i++)
+                    {
+                        g.Button($"Button {i}");
+                        buttons[$"p/Button {i}"] = g.LastRect;
+                    }
+                region = g.LastRect;
+            }
+        }, input);
+        void AssertInside(string focused)
+        {
+            var rect = buttons[focused];
+            Assert.True(rect.Y >= region.Y + 4 - 0.01f && rect.Bottom <= region.Bottom - 4 + 0.01f,
+                $"{focused} at {rect} is outside the padding of {region}");
+        }
+
+        Frame(None);
+        Frame(None);
+        for (int n = 0; n < 8; n++)
+        {
+            Frame(Keys(Key.Tab));
+            Frame(None);
+            AssertInside(t.Gui.FocusedId!);
+        }
+        Assert.True(buttons["p/Button 0"].Bottom < region.Y);
+        for (int n = 0; n < 7; n++)
+        {
+            Frame(Keys(Key.Up));
+            Frame(None);
+            AssertInside(t.Gui.FocusedId!);
+        }
+        Assert.Equal("p/Button 0", t.Gui.FocusedId);
+    }
+
+    [Fact]
     public void Focus_in_nested_scroll_regions_scrolls_both()
     {
         using var t = Testing();

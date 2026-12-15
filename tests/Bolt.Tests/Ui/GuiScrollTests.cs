@@ -7,11 +7,30 @@ namespace Bolt.Tests.Ui;
 [Collection("GraphicsDevice")]
 public sealed class GuiScrollTests
 {
-    static Color BarColor => Theme.Dark.GetColor("scroll", null, "color");
+    // A bar and thumb in colours nothing else has (the built-in bar shares the panel border's colour), so the quads
+    // of a colour are theirs.
+    const string BarColours = "scroll.color = #ff00ff\nscroll.hover-color = #00ff00\n";
 
-    static Color ThumbColor => Theme.Dark.GetColor("scroll", null, "hover-color");
+    static Color BarColor => Theme.Parse(BarColours).GetColor("scroll", null, "color");
+
+    static Color ThumbColor => Theme.Parse(BarColours).GetColor("scroll", null, "hover-color");
 
     static Vector2 Centre(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+
+    // The built-in themes pad a scroll region; these tests of its scrolling lay its contents out flush.
+    static GuiTesting Testing(int width = 1280, int height = 720)
+    {
+        var t = new GuiTesting(width, height);
+        t.Gui.Theme = Theme.Parse("scroll.padding = 0\n" + BarColours);
+        return t;
+    }
+
+    // Where RunList's region is: inside the padding of a panel at (100, 100), 400 wide.
+    static Rect RegionOf(float height)
+    {
+        float padding = Theme.Dark.GetNumber("panel", null, "padding");
+        return new Rect(100 + padding, 100 + padding, 400 - 2 * padding, height);
+    }
 
     // The bounds of the quads of a colour drawn since a count of quads, or null when there are none.
     static Rect? BoundsOf(GuiTesting t, int before, Color color)
@@ -56,11 +75,11 @@ public sealed class GuiScrollTests
     [Fact]
     public void Short_content_has_no_bar_and_no_offset()
     {
-        using var t = new GuiTesting();
+        using var t = Testing();
         RunList(t, 2, 100);
         int before = t.Fake.Quads().Count;
         var seen = RunList(t, 2, 100);
-        Assert.Equal(new Rect(108, 108, 384, 100), seen.Region);
+        Assert.Equal(RegionOf(100), seen.Region);
         Assert.Equal(seen.Region.Y, seen.Labels[0].Y);
         Assert.Equal(seen.Region.X, seen.Labels[0].X);
         Assert.Equal(seen.Region.Width, seen.Labels[0].Width);
@@ -75,7 +94,7 @@ public sealed class GuiScrollTests
     [Fact]
     public void The_wheel_scrolls_and_is_clamped()
     {
-        using var t = new GuiTesting();
+        using var t = Testing();
         RunList(t, 20, 100);
         int before = t.Fake.Quads().Count;
         var seen = RunList(t, 20, 100);
@@ -111,7 +130,7 @@ public sealed class GuiScrollTests
     [Fact]
     public void Dragging_the_thumb_scrolls_proportionally()
     {
-        using var t = new GuiTesting();
+        using var t = Testing();
         RunList(t, 20, 100);
         int before = t.Fake.Quads().Count;
         var seen = RunList(t, 20, 100);
@@ -142,7 +161,7 @@ public sealed class GuiScrollTests
     [Fact]
     public void A_tap_on_the_scroll_bar_moves_the_thumb()
     {
-        using var t = new GuiTesting();
+        using var t = Testing();
         RunList(t, 20, 100);
         var seen = RunList(t, 20, 100);
         float content = Content(seen);
@@ -160,11 +179,12 @@ public sealed class GuiScrollTests
     [Fact]
     public void A_scroll_region_draws_its_ground_and_pads_its_content()
     {
-        using var t = new GuiTesting();
+        using var t = Testing();
         var ground = new Color(0x10, 0x20, 0x30);
         var edge = new Color(0x40, 0x50, 0x60);
 
-        // By default there is no ground: nothing of the theme's border colour is drawn around the region.
+        // A clear ground draws nothing, its border neither: nothing of the theme's border colour around the region.
+        t.Gui.Theme = Theme.Parse("scroll.ground-color = #00000000\nscroll.padding = 0\n");
         RunList(t, 2, 100);
         int before = t.Fake.Quads().Count;
         var plain = RunList(t, 2, 100);
@@ -174,15 +194,16 @@ public sealed class GuiScrollTests
         Assert.Equal(plain.Region.Y, plain.Labels[0].Y);
 
         t.Gui.Theme = Theme.Parse(
-            "scroll.ground-color = #102030\nscroll.border-color = #405060\nscroll.padding = 10\n");
+            "scroll.ground-color = #102030\nscroll.border-color = #405060\nscroll.padding = 10\n" + BarColours);
         RunList(t, 2, 100);
         before = t.Fake.Quads().Count;
         var seen = RunList(t, 2, 100);
-        Assert.Equal(new Rect(108, 108, 384, 100), seen.Region);
+        Assert.Equal(RegionOf(100), seen.Region);
         Assert.Equal(seen.Region, BoundsOf(t, before, ground));
         Assert.Equal(seen.Region, BoundsOf(t, before, edge));
         // The content is laid out inside the padding.
-        Assert.Equal(new Rect(118, 118, 364, seen.Labels[0].Height), seen.Labels[0]);
+        Assert.Equal(new Rect(seen.Region.X + 10, seen.Region.Y + 10, seen.Region.Width - 20, seen.Labels[0].Height),
+            seen.Labels[0]);
 
         // Scrolled to the end, the last item stops the padding above the region's bottom; the bar stays at the edge.
         RunList(t, 20, 100);
@@ -201,7 +222,7 @@ public sealed class GuiScrollTests
     [Fact]
     public void Contents_are_clipped_to_the_region()
     {
-        using var t = new GuiTesting(1920, 1080);
+        using var t = Testing(1920, 1080);
         RunList(t, 20, 100);
         int before = t.Fake.DrawCalls.Count;
         var seen = RunList(t, 20, 100);
@@ -209,10 +230,11 @@ public sealed class GuiScrollTests
         var calls = t.Fake.DrawCalls.Skip(before).ToList();
 
         // At 1080 high a GUI unit is 1.5 pixels. The panel is at (100, 100) and 400 by 500; the region is in its
-        // padding of 8.
+        // padding.
         var panel = new Rect(150, 150, 600, 750);
-        var region = new Rect(162, 162, 576, 150);
-        Assert.Equal(new Rect(108, 108, 384, 100), seen.Region);
+        var inside = RegionOf(100);
+        var region = new Rect(inside.X * 1.5f, inside.Y * 1.5f, inside.Width * 1.5f, 150);
+        Assert.Equal(inside, seen.Region);
         Assert.Contains(calls, c => c.State.Scissor == region);
         Assert.All(calls, c => Assert.True(c.State.Scissor == region || c.State.Scissor == panel,
             $"scissor {c.State.Scissor}"));
@@ -233,7 +255,7 @@ public sealed class GuiScrollTests
     [Fact]
     public void A_control_scrolled_out_of_the_region_does_not_take_the_pointer()
     {
-        using var t = new GuiTesting();
+        using var t = Testing();
         Rect below = default, hidden = default;
         bool clicked = false;
         void Frame(GuiInput input) => t.Run(g =>

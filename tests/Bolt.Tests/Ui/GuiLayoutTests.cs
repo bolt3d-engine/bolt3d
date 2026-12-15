@@ -61,13 +61,15 @@ public sealed class GuiLayoutTests
             }
             panel = g.LastRect;
         });
+        float padding = t.Gui.Theme.GetNumber("panel", null, "padding");
+        float spacing = t.Gui.Theme.GetNumber("panel", null, "spacing");
         Assert.True(first.Height > 0);
-        Assert.Equal(first.Bottom + 6, second.Top);
-        Assert.Equal(panel.Y + 8, first.Top);
-        Assert.Equal(panel.X + 8, first.X);
-        Assert.Equal(panel.X + 8, second.X);
-        Assert.Equal(300 - 16, first.Width);
-        Assert.Equal(300 - 16, second.Width);
+        Assert.Equal(first.Bottom + spacing, second.Top);
+        Assert.Equal(panel.Y + padding, first.Top);
+        Assert.Equal(panel.X + padding, first.X);
+        Assert.Equal(panel.X + padding, second.X);
+        Assert.Equal(300 - 2 * padding, first.Width);
+        Assert.Equal(300 - 2 * padding, second.Width);
     }
 
     [Fact]
@@ -87,7 +89,7 @@ public sealed class GuiLayoutTests
             }
         });
         Assert.True(a.Width > 0 && a.Width < 50);
-        Assert.Equal(a.Right + 6, b.X);
+        Assert.Equal(a.Right + t.Gui.Theme.GetNumber("row", null, "spacing"), b.X);
         Assert.Equal(a.Top, b.Top);
     }
 
@@ -109,13 +111,14 @@ public sealed class GuiLayoutTests
                 third = g.LastRect;
             }
         });
-        float w = 300 - 16;
-        float c = (w - 6) / 2;
-        Assert.Equal(first.X + c + 6, second.X, 3);
+        float spacing = t.Gui.Theme.GetNumber("grid", null, "spacing");
+        float w = 300 - 2 * t.Gui.Theme.GetNumber("panel", null, "padding");
+        float c = (w - spacing) / 2;
+        Assert.Equal(first.X + c + spacing, second.X, 3);
         Assert.Equal(first.Top, second.Top);
         Assert.Equal(first.X, third.X);
         Assert.True(second.Bottom > first.Bottom);
-        Assert.Equal(MathF.Max(first.Bottom, second.Bottom) + 6, third.Top);
+        Assert.Equal(MathF.Max(first.Bottom, second.Bottom) + spacing, third.Top);
     }
 
     [Fact]

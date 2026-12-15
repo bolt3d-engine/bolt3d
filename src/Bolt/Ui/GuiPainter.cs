@@ -4,8 +4,8 @@ namespace Bolt.Ui;
 
 /// <summary>Records what the GUI draws during a frame and draws it at <see cref="Gui.End"/>. Positions come in GUI
 /// units and are kept in pixels. The items of each clip (a panel) are drawn in layers, boxes and 9-slices first, then
-/// images, then text, not in the order they came: controls in one panel do not overlap, and so a panel costs about
-/// three draw calls whatever its number of controls.</summary>
+/// images, then text font by font, not in the order they came: controls in one panel do not overlap, and so a panel
+/// costs about three draw calls, and one more for each further font, whatever its number of controls.</summary>
 internal sealed class GuiPainter
 {
     enum Layer : byte { Box, Image, Text }
@@ -17,6 +17,7 @@ internal sealed class GuiPainter
     readonly List<Item> items = [];
     readonly List<(int Start, Rect? Clip)> segments = [];
     readonly List<Rect?> clips = [];
+    readonly List<Font> fonts = [];
     bool newSegment = true;
     float scale = 1;
     long frame;
@@ -187,17 +188,14 @@ internal sealed class GuiPainter
                 if (clip is { Width: <= 0 } or { Height: <= 0 })
                     continue;
                 target.Scissor = clip;
-                for (var layer = Layer.Box; layer <= Layer.Text; layer++)
+                for (var layer = Layer.Box; layer < Layer.Text; layer++)
                     for (int i = start; i < end; i++)
                     {
                         var item = items[i];
-                        if (item.Layer != layer)
-                            continue;
-                        if (item.Font != null)
-                            target.DrawText(item.Font, item.Text!, new Vector2(item.Dest.X, item.Dest.Y), item.Color);
-                        else
+                        if (item.Layer == layer)
                             target.DrawTexture(item.Texture!, item.Source, item.Dest, 0, default, item.Color);
                     }
+                EmitText(target, start, end);
             }
         }
         finally
@@ -205,5 +203,22 @@ internal sealed class GuiPainter
             target.Scissor = outer;
             Clear();
         }
+    }
+
+    // Draws a clip's text font by font, each font's in the order it came: text in one panel does not overlap, and so
+    // labels in one font and buttons in another cost a draw call each, not one per change of font.
+    void EmitText(Frame target, int start, int end)
+    {
+        fonts.Clear();
+        for (int i = start; i < end; i++)
+            if (items[i].Font is { } font && !fonts.Contains(font))
+                fonts.Add(font);
+        foreach (var font in fonts)
+            for (int i = start; i < end; i++)
+            {
+                var item = items[i];
+                if (ReferenceEquals(item.Font, font))
+                    target.DrawText(font, item.Text!, new Vector2(item.Dest.X, item.Dest.Y), item.Color);
+            }
     }
 }

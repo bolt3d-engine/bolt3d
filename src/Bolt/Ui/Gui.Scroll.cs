@@ -122,9 +122,9 @@ public sealed partial class Gui
     }
 
     /// <summary>Scrolls the open scroll regions so that a rectangle laid out in the innermost (in GUI units, as placed
-    /// this frame) is in sight from the next frame: its top when it is above a region or taller than it, else its
-    /// bottom. The innermost region scrolls first; each region around it then shows the part of the rectangle in sight
-    /// in the region inside it. Does nothing outside a scroll region.</summary>
+    /// this frame) is in sight, inside the region's padding, from the next frame: its top when it is above a region or
+    /// taller than it, else its bottom. The innermost region scrolls first; each region around it then shows the part
+    /// of the rectangle in sight in the region inside it. Does nothing outside a scroll region.</summary>
     internal void ScrollIntoView(Rect rect)
     {
         for (int i = open.Count - 1; i >= 0; i--)
@@ -134,10 +134,13 @@ public sealed partial class Gui
             var state = open[i].Scroll!;
             var region = open[i].Panel;
             float before = state.Offset;
-            if (rect.Y < region.Y)
-                state.Offset -= region.Y - rect.Y;
-            else if (rect.Bottom > region.Bottom)
-                state.Offset += MathF.Min(rect.Bottom - region.Bottom, rect.Y - region.Y);
+            // The rectangle is kept inside the region's padding, as its first and last controls are.
+            float pad = MathF.Min(open[i].Padding, region.Height / 2);
+            float inTop = region.Y + pad, inBottom = region.Bottom - pad;
+            if (rect.Y < inTop)
+                state.Offset -= inTop - rect.Y;
+            else if (rect.Bottom > inBottom)
+                state.Offset += MathF.Min(rect.Bottom - inBottom, rect.Y - inTop);
             // Kept within the content as last measured (and again when the region closes).
             state.Offset = Math.Clamp(state.Offset, 0, MathF.Max(0, state.Content - region.Height));
             // Where the rectangle will be next frame, cut to this region, is what the region around it must show.

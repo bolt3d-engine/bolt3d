@@ -16,9 +16,10 @@ public sealed class GuiTextFieldTests
         bool changed = false;
         string v = value;
         Rect r = default;
+        float padding = t.Gui.Theme.GetNumber("panel", null, "padding");
         t.Run(g =>
         {
-            using (g.Panel("p", 100, 100, width + 16, 200))
+            using (g.Panel("p", 100, 100, width + 2 * padding, 200))
             {
                 changed = g.TextField("##v", ref v);
                 r = g.LastRect;

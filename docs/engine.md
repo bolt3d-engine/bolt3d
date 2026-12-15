@@ -116,9 +116,11 @@ while (window.IsOpen)
   says which point x and y measure from (on the right and bottom, inward). Inside it, controls stack as a column.
   `Row()` puts them side by side, `Column()` stacks them, `Grid(columns)` fills equal columns row by row, and
   `Scroll(id, height)` clips its contents and scrolls them with the wheel or the bar (pressed, dragged or tapped). It
-  lays its contents out inside its `padding` (`scroll.padding`, 0 in the built-in themes) and draws a box in its
-  `ground-color` behind them, with its `radius`, `border` and `border-color`; the built-in ground is clear, and a
-  clear ground draws nothing. Text wider than its panel is clipped to it.
+  lays its contents out inside its `padding` (`scroll.padding`, 4 in the built-in themes) and draws a box in its
+  `ground-color` behind them, with its `radius`, `border` and `border-color`; the built-in ground is the text field's,
+  and a clear ground draws nothing. A global `padding` in a theme also pads scroll regions; set `scroll.padding = 0`
+  to keep them flush. A control the keys move to is scrolled into sight inside that padding. Text wider than its
+  panel is clipped to it.
 - Controls take their value by `ref` and return true when it changed: `CheckBox`, `Slider(text, ref value, min, max)`,
   `TextField`. `Button` returns true when pressed. `Label`, `Progress(value)` (0 to 1), `Spinner`, `Image(texture,
   source)` and `AnimImage(texture, frames, fps)` only show. Every control and block takes an optional class for the
@@ -152,7 +154,8 @@ while (window.IsOpen)
 ### Themes
 
 A `Theme` is a set of keys of the form `control.property` or `control.class.property`, and a few global ones. A lookup
-tries `control.class.property`, `control.property`, then `property`, then the built-in values.
+tries `control.class.property`, `control.property`, then `property`, then the built-in values (in the same order), so
+a key a theme sets, even a global one, wins over every built-in value.
 
 ```text
 ; a theme file: one key = value per line, ; starts a comment
@@ -171,15 +174,19 @@ button.sound = click.wav
   (a name and a size: `builtin`, `gui` or `gui-semibold`, a font file, or an installed family); `image` (a path and the border in pixels that
   keeps its size when the image is stretched as a 9-slice); `sound` (a path). `fill-color` is the accent: a slider's
   fill, a progress bar's fill, a ticked check box and a text field's selection. `ground-color` is the box a scroll
-  region draws behind its contents (clear, `#00000000`, by default). The global keys are `scale` (0.25 to 4) and
-  `font`, with the properties as defaults for every control.
+  region draws behind its contents (clear, `#00000000`, unless set; the built-ins set `scroll.ground-color`). The
+  global keys are `scale` (0.25 to 4) and `font`, with the properties as defaults for every control.
 - Font names: `builtin` is ProggyClean, Bolt's built-in pixel font; `gui` and `gui-semibold` are Inter, regular and
   semi-bold, embedded in Bolt (`Font.LoadGui(size, semibold)` loads it for drawing of your own). The family names
   `Inter` and `Inter SemiBold` mean the embedded font too, before a file or an installed font of that name. Any other
   name is a font file in the theme's folder, else an installed family, else the built-in font. Both fonts' licences
   are in every exported game's `LICENSES.txt` (see `docs/third-party.md`, "Fonts").
-- `Theme.Dark` (the default) and `Theme.Light` are the built-ins; each get is a fresh copy. They are plain stand-ins
-  for now; a later plan gives them the approved look, with the same keys.
+- `Theme.Dark` (the default) and `Theme.Light` are the built-ins; each get is a fresh copy. Graphite or pale neutrals,
+  one steel-blue accent (`fill-color`), 4-unit corners, 1-unit borders; text in `gui 16`, buttons in
+  `gui-semibold 15`, panels padded 24 with rows 14 apart, controls padded 10 and 8 apart. Their classes: buttons
+  `primary` (the accent) and `danger` (brick red); labels `title` (`gui-semibold 22`) and `muted` (secondary text and
+  section labels, `gui-semibold 13` in grey; write the capitals yourself). Every text colour in them has a contrast of
+  4.5:1 or more on its ground.
 - `Theme.Load(path)` reads a file; paths in it are relative to its folder. `Theme.Parse(text)` reads text. Keys not set
   come from the dark theme. A bad line throws `FormatException` naming the file and the line: `theme.txt(3): ...`.
   As `;` starts a comment, a path in a theme file cannot contain `;`.
