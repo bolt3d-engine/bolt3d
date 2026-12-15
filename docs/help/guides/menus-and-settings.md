@@ -99,7 +99,7 @@ name$ = ""
 quit = False
 While Not quit
 	; Read Escape once a frame. While the field has the keys, it is the field's.
-	If KeyHit(1) And GuiWantsKeys() = 0 Then quit = True
+	If KeyHit(1) > 0 And GuiWantsKeys() = 0 Then quit = True
 	Cls
 	GuiBegin
 	GuiPanel "name", 0, 0, 360, 160, "center"
