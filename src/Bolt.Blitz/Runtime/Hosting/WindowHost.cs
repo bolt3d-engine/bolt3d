@@ -707,8 +707,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
         Pump();
         input.MoveMouse(x, y);
         var w = Window;
-        if (w.Width <= 0 || w.Height <= 0 || feed.RealMouseIgnored)
-            return;
+        if (w.Width <= 0 || w.Height <= 0 || feed.RealMouseIgnored || TweakOverlayOpen)
+            return;   // while the overlay is open the pointer is its own: CloseOverlay puts it back
         w.SetMousePosition(FitIn(w).ToWindow(x, y));
         feed.PointerWarped(w);
     }

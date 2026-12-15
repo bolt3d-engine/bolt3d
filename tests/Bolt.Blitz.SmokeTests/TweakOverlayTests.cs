@@ -17,10 +17,12 @@ public sealed class TweakOverlayTests
     /// <summary>Presses and lets go of a key.</summary>
     const string F1 = "ProbeKey 59, 1 : ProbeKey 59, 0\n";
 
-    static string Run(string source, bool debug = true, Action<WindowHost>? setup = null) =>
+    static string Run(string source, bool debug = true, Action<WindowHost>? setup = null,
+        FullscreenChoice fullscreen = FullscreenChoice.Never) =>
         GraphicsRun.RunWith(source, o =>
         {
             o.Debug = debug;
+            o.Fullscreen = fullscreen;
             o.Commands.Add(typeof(DisplayProbe));
             o.Commands.Add(typeof(OverlayProbe));
         }, host =>
@@ -108,6 +110,30 @@ public sealed class TweakOverlayTests
     [Fact] public void Delay_keeps_the_overlay_open() =>
         Assert.Equal("1\n", Run(Header + UsesTweak + F1 + "Delay 30\nPrint ProbeOverlayOpen()"));
 
+    /// <summary>Review finding 1: a mouse-look game puts the mouse back in the middle every frame; while the panel is
+    /// open the pointer must stay the overlay's, and the game must see no movement.</summary>
+    [Fact] public void A_mouse_look_game_neither_moves_nor_sees_the_pointer_while_open() =>
+        Assert.Equal("320 180 0 0\n600,100\n", Run(Header + UsesTweak + """
+            HidePointer
+            MoveMouse 320, 180 : s = MouseXSpeed() : s = MouseYSpeed()
+            """ + "\n" + F1 + """
+            ProbeMove 600, 100
+            Cls : Flip
+            Print MouseX() + " " + MouseY() + " " + MouseXSpeed() + " " + MouseYSpeed()
+            MoveMouse 320, 180
+            Print ProbeOverlayPointer()
+            """));
+
+    /// <summary>Review finding 2: Alt+Enter switches to the full screen and back at any time, also while the panel is
+    /// open.</summary>
+    [Fact] public void Alt_Enter_switches_while_open() =>
+        Assert.Equal("0 1\n1 1\n", Run(Header + UsesTweak + F1 + """
+            Print ProbeScreen() + " " + ProbeOverlayOpen()
+            ProbeKey 56, 1 : ProbeKey 28, 1 : ProbeKey 28, 0 : ProbeKey 56, 0
+            Delay 60
+            Print ProbeScreen() + " " + ProbeOverlayOpen()
+            """, setup: h => h.ScreenForTests = (900, 400), fullscreen: FullscreenChoice.Program));
+
     [Fact] public void Esc_closes_without_reaching_the_game() =>
         Assert.Equal("0 0\n", Run(Header + UsesTweak + F1 + "ProbeKey 1, 1 : ProbeKey 1, 0\nPrint ProbeOverlayOpen() + \" \" + KeyHit(1)"));
 
@@ -136,6 +162,15 @@ public static class OverlayProbe
     [BlitzCommand] public static void ProbeMove(BlitzRuntime runtime, int x, int y) => Host(runtime).InjectMouseMove(x, y);
 
     [BlitzCommand] public static int ProbeOverlayOpen(BlitzRuntime runtime) => Host(runtime).TweakOverlayOpen ? 1 : 0;
+
+    [BlitzCommand] public static int ProbeScreen(BlitzRuntime runtime) => Host(runtime).InFullscreen ? 1 : 0;
+
+    /// <summary>Where the overlay's pointer is, in the program's pixels.</summary>
+    [BlitzCommand] public static string ProbeOverlayPointer(BlitzRuntime runtime)
+    {
+        var (x, y) = Host(runtime).OverlayPointerInDisplay;
+        return x + "," + y;
+    }
 
     [BlitzCommand] public static int ProbeCursorShown(BlitzRuntime runtime) => Host(runtime).CursorShownForTests ? 1 : 0;
 

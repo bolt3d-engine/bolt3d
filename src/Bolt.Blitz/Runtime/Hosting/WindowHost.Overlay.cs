@@ -12,6 +12,9 @@ public sealed partial class WindowHost
     /// <summary>Whether the tweaks overlay is open.</summary>
     internal bool TweakOverlayOpen => overlay is { IsOpen: true };
 
+    /// <summary>The overlay's pointer in display pixels.</summary>
+    internal (int X, int Y) OverlayPointerInDisplay => FitIn(Window).ToDisplay(feed.OverlayPointer);
+
     /// <summary>A key press, before it goes anywhere: true when the overlay took it.</summary>
     bool OverlayKey(int scancode)
     {
@@ -32,6 +35,9 @@ public sealed partial class WindowHost
             overlay ??= new TweakOverlay(run.Options.Tweaks, () => run.Options.WorkingDirectory ?? Directory.GetCurrentDirectory());
             overlay.Open();
             feed.OverlayOpen = true;
+            feed.OverlayPointer = feed.RealMouseIgnored || window is null
+                ? FitIn(Window).ToWindow(input.MouseX, input.MouseY)
+                : window.Mouse.Position;
         }
         return true;
     }
@@ -43,6 +49,14 @@ public sealed partial class WindowHost
             return;
         overlay!.Close();
         feed.OverlayOpen = false;
+        // A program that hid the pointer steers with the mouse: put the pointer back where it left it, so that closing
+        // is not a jump of the camera.
+        if (runtime is not null && !runtime.State<AppState>().PointerVisible && window is { Width: > 0, Height: > 0 } w
+            && !feed.RealMouseIgnored)
+        {
+            w.SetMousePosition(FitIn(w).ToWindow(input.MouseX, input.MouseY));
+            feed.PointerWarped(w);
+        }
     }
 
     /// <summary>Draws the overlay over the window's frame, with its own input: the presses gathered since the last
@@ -56,7 +70,7 @@ public sealed partial class WindowHost
         var held = fromWindow.KeysDown ?? new HashSet<Key>();
         if (feed.InjectedKeysDown.Count > 0)
             held = held.Union(feed.InjectedKeysDown).ToHashSet();
-        var pointer = feed.RealMouseIgnored ? fit.ToWindow(input.MouseX, input.MouseY) : fromWindow.Pointer;
+        var pointer = feed.OverlayPointer;
         var read = fromWindow with
         {
             Pointer = pointer,

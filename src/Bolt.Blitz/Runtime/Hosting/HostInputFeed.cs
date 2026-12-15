@@ -35,6 +35,8 @@ internal sealed class HostInputFeed
     readonly HashSet<GamepadButton> overlayPadPressed = [];
     float overlayWheel;
     bool overlayOpen, overlayPointerPressed, overlayPointerReleased;
+    // Whether each Alt key is down, whoever its presses went to: Alt+Enter works while the overlay has the keys.
+    bool leftAltDown, rightAltDown;
     // The injected keys that are down (InjectKey), for the GUI's held keys: the window's keyboard does not know them.
     readonly HashSet<Key> injectedDown = [];
 
@@ -75,6 +77,10 @@ internal sealed class HostInputFeed
         }
     }
 
+    /// <summary>The overlay's pointer in window pixels while it is open: where the real pointer or an injected move put
+    /// it. The program's mouse position does not move meanwhile.</summary>
+    public Vector2 OverlayPointer { get; set; }
+
     /// <summary>Whether the left button went down while the overlay was open and is still down.</summary>
     public bool OverlayPointerDown { get; private set; }
 
@@ -93,6 +99,7 @@ internal sealed class HostInputFeed
         input = new BlitzInput();
         promptInput = null;
         injectedDown.Clear();
+        leftAltDown = rightAltDown = false;
         OverlayOpen = false;
         ClearGuiStep();
         guiTakenSinceFlip = false;
@@ -109,7 +116,7 @@ internal sealed class HostInputFeed
             var scancode = BlitzInput.ScancodeOf(key);
             if (runtime is not null && OverlayKey?.Invoke(scancode) == true) return;
             if (ForGui) guiKeysPressed.Add(key);
-            else if (ForOverlay) overlayKeysPressed.Add(key);
+            else if (ForOverlay && !IsAltEnter(scancode)) overlayKeysPressed.Add(key);
             OnKey(scancode, true);
         };
         window.Keyboard.KeyReleased += key => OnKey(BlitzInput.ScancodeOf(key), false);
@@ -154,6 +161,11 @@ internal sealed class HostInputFeed
         if (lastMouse == position)
             return;
         lastMouse = position;
+        if (overlayOpen)
+        {
+            OverlayPointer = position;   // the overlay's pointer: the program's mouse stays where it was
+            return;
+        }
         if (w.Width > 0 && w.Height > 0)   // the position is state: kept during the prompt too
         {
             var place = fit(w);
@@ -173,14 +185,15 @@ internal sealed class HostInputFeed
     {
         if (runtime is null || scancode == 0)
             return;
+        if (scancode == LeftAltKey) leftAltDown = down;
+        if (scancode == RightAltKey) rightAltDown = down;
         if (!down)
         {
             input.KeyUp(scancode);
             promptInput?.KeyUp(scancode);
         }
-        else if (scancode is EnterKey or KeypadEnterKey && AltEnter is not null && promptInput is null
-            && (input.IsKeyDown(LeftAltKey) || input.IsKeyDown(RightAltKey)))
-            AltEnter();
+        else if (IsAltEnter(scancode))
+            AltEnter!();
         else if (promptInput is not null)
             promptInput.KeyDown(scancode, ascii);
         else if (!overlayOpen)
@@ -206,7 +219,7 @@ internal sealed class HostInputFeed
             {
                 injectedDown.Add(key);
                 if (ForGui) guiKeysPressed.Add(key);
-                else if (ForOverlay) overlayKeysPressed.Add(key);
+                else if (ForOverlay && !IsAltEnter(scancode)) overlayKeysPressed.Add(key);
             }
         }
         if (down && ascii > 0 && ForGui && guiTyped.Length < GuiTypedMax)
@@ -230,6 +243,10 @@ internal sealed class HostInputFeed
     /// <summary>Whether a press reaches the GUI's step: while a program runs and the close prompt is not up (releases
     /// always count, as for the program).</summary>
     bool ForGui => runtime is not null && promptInput is null && !overlayOpen;
+
+    /// <summary>Whether a press of this key is Alt+Enter, which switches the screen (and reaches nothing else).</summary>
+    bool IsAltEnter(int scancode) =>
+        scancode is EnterKey or KeypadEnterKey && AltEnter is not null && promptInput is null && (leftAltDown || rightAltDown);
 
     /// <summary>Whether a press reaches the tweaks overlay's step: while it is open and the close prompt is not up.</summary>
     bool ForOverlay => runtime is not null && promptInput is null && overlayOpen;
@@ -326,7 +343,10 @@ internal sealed class HostInputFeed
         if (runtime is null || window is null)
             return;
         var place = fit(window);
-        input.MoveTo(x, y, place.DisplayWidth, place.DisplayHeight);
+        if (overlayOpen)
+            OverlayPointer = place.ToWindow(x, y);   // the program's mouse stays where it was
+        else
+            input.MoveTo(x, y, place.DisplayWidth, place.DisplayHeight);
         lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
     }
 
