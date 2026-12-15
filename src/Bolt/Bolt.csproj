@@ -35,4 +35,12 @@
     <EmbeddedResource Include="Text\Assets\Inter-SemiBold.ttf" LogicalName="Bolt.Inter-SemiBold.ttf" />
   </ItemGroup>
 
+  <!-- The embedded fonts' licences go with every build of a program on Bolt, as licenses\*.LICENSE.txt in its output
+       folder (through project references and, as content files, the package): Inter's OFL must go with the font. -->
+  <ItemGroup>
+    <None Update="Text\Assets\Inter.LICENSE.txt;Text\Assets\ProggyClean.LICENSE.txt"
+          Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          Pack="true" PackagePath="contentFiles\any\any\licenses\%(Filename)%(Extension)" PackageCopyToOutput="true" />
+  </ItemGroup>
+
 </Project>

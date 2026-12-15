@@ -182,7 +182,9 @@ button.sound = click.wav
   `Inter` and `Inter SemiBold` mean the embedded font too, before a file or an installed font of that name. These
   names match in any case (`GUI 16`, `Gui-SemiBold 15`). Any other name is a font file in the theme's folder, else an
   installed family, else the built-in font. Both fonts' licences are in every exported game's `LICENSES.txt` (see
-  `docs/third-party.md`, "Fonts").
+  `docs/third-party.md`, "Fonts"), and every build of a program on Bolt has them in its output folder as
+  `licenses/Inter.LICENSE.txt` and `licenses/ProggyClean.LICENSE.txt`. Shipping a program built on Bolt yourself,
+  include these licence files (`bolt export` does it for you).
 - `Theme.Dark` (the default) and `Theme.Light` are the built-ins; each get is a fresh copy. Graphite or pale neutrals,
   one steel-blue accent (`fill-color`), 4-unit corners, 1-unit borders; text in `gui 16`, buttons in
   `gui-semibold 15`, panels padded 24 with rows 14 apart, controls padded 10 and 8 apart. Their classes: buttons

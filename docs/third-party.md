@@ -76,7 +76,10 @@ in and sold with any software, provided the copyright notice and the licence go 
 itself; it ships unchanged, so no reserved font name is touched. Inter's own name records carry its notice too
 ("Copyright 2016 The Inter Project Authors" and the OFL line). Every exported app's `LICENSES.txt` has both fonts'
 notices and licence texts (made from `src/Bolt.Export/Licences/packages.txt`; tests in `ExportCommandTests` check
-them). This is a note on the reasoning, not legal advice.
+them). Every other build of a program on Bolt (a C# program's `dotnet build` or `dotnet publish`, the IDE, the Bolt3D
+package's content files) gets both licence files in its output folder as `licenses/Inter.LICENSE.txt` and
+`licenses/ProggyClean.LICENSE.txt` (`src/Bolt/Bolt.csproj`; `GuiFontTests` checks them). This is a note on the
+reasoning, not legal advice.
 
 ## Ported source code
 

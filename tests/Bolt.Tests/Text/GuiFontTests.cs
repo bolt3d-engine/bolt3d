@@ -39,6 +39,18 @@ public sealed class GuiFontTests
         AssertResolvesToGui(t, size, semibold);
     }
 
+    // The embedded fonts' licences reach every build of a program referencing Bolt (this test project is one), not
+    // only an app made by bolt export: Inter's OFL must go with the font.
+    [Theory]
+    [InlineData("Inter.LICENSE.txt", "SIL Open Font License")]
+    [InlineData("ProggyClean.LICENSE.txt", "Tristan Grimmer")]
+    public void The_embedded_fonts_licences_are_in_the_build_output(string file, string text)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "licenses", file);
+        Assert.True(File.Exists(path), $"{path} is missing");
+        Assert.Contains(text, File.ReadAllText(path));
+    }
+
     [Fact]
     public void The_embedded_font_bytes_are_read_once()
     {
