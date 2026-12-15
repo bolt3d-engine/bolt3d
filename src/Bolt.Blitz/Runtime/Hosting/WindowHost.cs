@@ -649,7 +649,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     /// <summary>The GUI's input for this frame, read from the window without consuming anything (the program's keys,
     /// characters and clicks stay where they were), with the pointer where MouseX and MouseY put it, in program pixels.
-    /// What is held (keys, the left button) is read now; what happens once (presses, releases, typed characters, the
+    /// What is held (keys, the left button) is read now, injected keys (<see cref="InjectKey"/>) included; what happens once (presses, releases, typed characters, the
     /// wheel, gamepad presses) is everything since the last call, gathered across the window's pumps
     /// (<see cref="HostInputFeed.TakeGuiStep"/>): the window starts a new input step at each pump, and a frame has many.
     /// While the real mouse is ignored (<see cref="IgnoreRealMouse"/>), the left button is the injected one and the wheel
@@ -658,8 +658,13 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     {
         PumpForInput();
         var step = feed.TakeGuiStep();
-        var read = Bolt.Ui.GuiInput.From(Window) with
+        var fromWindow = Bolt.Ui.GuiInput.From(Window);
+        var held = fromWindow.KeysDown;
+        if (feed.InjectedKeysDown.Count > 0)
+            held = (held ?? new HashSet<Key>()).Union(feed.InjectedKeysDown).ToHashSet();
+        var read = fromWindow with
         {
+            KeysDown = held,
             Pointer = new System.Numerics.Vector2(input.MouseX, input.MouseY),
             PointerPressed = step.PointerPressed,
             PointerReleased = step.PointerReleased,

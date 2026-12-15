@@ -30,6 +30,8 @@ internal sealed class HostInputFeed
     float guiWheel;
     bool guiPointerPressed, guiPointerReleased;
     bool guiTakenSinceFlip;
+    // The injected keys that are down (InjectKey), for the GUI's held keys: the window's keyboard does not know them.
+    readonly HashSet<Key> injectedDown = [];
 
     /// <param name="fit">Where the display is drawn in the window now.</param>
     public HostInputFeed(Func<Window, DisplayFit> fit) => this.fit = fit;
@@ -61,6 +63,7 @@ internal sealed class HostInputFeed
         LastPressed = 0;
         input = new BlitzInput();
         promptInput = null;
+        injectedDown.Clear();
         TakeGuiStep();
         guiTakenSinceFlip = false;
     }
@@ -151,6 +154,30 @@ internal sealed class HostInputFeed
                 LastPressed = scancode;
         }
     }
+
+    /// <summary>An injected key (the test hooks, <c>bolt run --input</c>): what <see cref="OnKey"/> does for the program,
+    /// and what the window keyboard's events do for the GUI: a press joins the GUI's step, a non-zero
+    /// <paramref name="ascii"/> is typed, and the key counts as held (<see cref="InjectedKeysDown"/>) until it goes up.</summary>
+    public void OnInjectedKey(int scancode, bool down, int ascii = -1)
+    {
+        var key = BlitzInput.KeyOf(scancode);
+        if (key != Key.Unknown)
+        {
+            if (!down)
+                injectedDown.Remove(key);
+            else if (runtime is not null)
+            {
+                injectedDown.Add(key);
+                if (ForGui) guiKeysPressed.Add(key);
+            }
+        }
+        if (down && ascii > 0 && ForGui && guiTyped.Length < GuiTypedMax)
+            guiTyped.Append((char)ascii);
+        OnKey(scancode, down, ascii);
+    }
+
+    /// <summary>The injected keys that are down, which the GUI counts as held with the window's own.</summary>
+    public IReadOnlySet<Key> InjectedKeysDown => injectedDown;
 
     void OnChar(char c)
     {

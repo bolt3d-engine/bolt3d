@@ -24,8 +24,9 @@ public sealed class GuiSampleTests : IDisposable
 
     /// <summary>Copies the sample into the temporary folder and runs it there, muted. <paramref name="perFrame"/> gives
     /// the GUI's input at each GuiBegin (from 1), the pointer off the window and no keys unless it says otherwise; it
-    /// may also press keys on the window's keyboard, which the GUI then sees when <paramref name="windowKeys"/> is set
-    /// (else the window's keys are dropped). Returns how many frames the GUI saw; the run must end by End.</summary>
+    /// may also press keys on the window's keyboard or inject them, which the GUI then sees when
+    /// <paramref name="windowKeys"/> is set (else the window's keys and typing are dropped). Returns how many frames the
+    /// GUI saw; the run must end by End.</summary>
     int Run(Func<int, WindowHost, GuiInput, GuiInput> perFrame, bool windowKeys = false)
     {
         var source = SampleDir();
@@ -52,7 +53,7 @@ public sealed class GuiSampleTests : IDisposable
                 PointerDown = false,
                 PointerPressed = false,
                 PointerReleased = false,
-                Typed = "",
+                Typed = windowKeys ? input.Typed : "",
                 KeysPressed = windowKeys ? input.KeysPressed : new HashSet<Key>(),
                 KeysDown = windowKeys ? input.KeysDown : new HashSet<Key>(),
                 PadPressed = new HashSet<GamepadButton>(),
@@ -142,5 +143,44 @@ public sealed class GuiSampleTests : IDisposable
         }, windowKeys: true);
         Assert.Equal(8, frames);
         Assert.Contains("name = Player", File.ReadAllLines(Prefs));
+    }
+
+    /// <summary>Controller ruling R4: injected keys (InjectKey, which <c>bolt run --input</c> uses) reach the GUI as the
+    /// window's keys do: presses, typed characters and held keys. Each key is injected during a frame's GuiBegin, so the
+    /// program and the GUI see it on the next frame. Down and Enter give the name field the keys, "x" is typed into it,
+    /// Escape leaves it (the sample goes on); Down twice and Enter open the options, Down and Left set the volume, Escape
+    /// goes back; Shift held with Tab moves the focus backwards from none, to Quit, and Enter quits.</summary>
+    [Fact] public void Injected_keys_drive_the_menus()
+    {
+        const int EscKey = 1, Enter = 28, Down = 208, Left = 203, X = 45, Shift = 42, Tab = 15;
+        static void Hit(WindowHost host, int scancode, int ascii = 0)
+        {
+            host.InjectKey(scancode, true, ascii);
+            host.InjectKey(scancode, false);
+        }
+        var frames = Run((frame, host, input) =>
+        {
+            switch (frame)
+            {
+                case 1 or 7 or 8 or 11: Hit(host, Down); break;
+                case 2 or 9: Hit(host, Enter); break;
+                case 3: Hit(host, X, 'x'); break;
+                case 5 or 13: Hit(host, EscKey); break;
+                case 12: Hit(host, Left); break;
+                case 15:
+                    host.InjectKey(Shift, true);
+                    Hit(host, Tab);
+                    break;
+                case 16:
+                    host.InjectKey(Shift, false);
+                    Hit(host, Enter);
+                    break;
+            }
+            return input;
+        }, windowKeys: true);
+        Assert.Equal(17, frames);
+        var lines = File.ReadAllLines(Prefs);
+        Assert.Contains("name = xPlayer", lines);   // Enter gives the field the keys with the caret at the start
+        Assert.Contains("volume = 0.95", lines);
     }
 }

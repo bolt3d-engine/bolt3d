@@ -94,7 +94,8 @@ End Function
 Function OptionsScreen()
 	GuiPanel "options", 0, 0, 360, 245, "center"
 		GuiLabel "Options", "title"
-		SetPref "volume", GuiSlider#("Volume", PrefFloat("volume", 1), 0, 1)   ; a game with sounds gives it to ChannelVolume
+		; This sample makes no sound; a game with sounds gives the volume to ChannelVolume.
+		SetPref "volume", GuiSlider#("Volume (silent here)", PrefFloat("volume", 1), 0, 1)
 		SetPref "speed", GuiSlider#("Speed", PrefFloat("speed", 6), 2, 12)
 		light = GuiCheckBox("Light theme", PrefInt("light"))
 		green = GuiCheckBox("Green accent", PrefInt("green"))
@@ -104,7 +105,7 @@ Function OptionsScreen()
 		EndIf
 		GuiRow
 			back = GuiButton("Back", "primary")
-			If GuiButton("Reset", "danger") Then ClearPrefs : restyle = True   ; every setting back to its default
+			If GuiButton("Reset options", "danger") Then ResetOptions()
 		GuiEndRow
 	GuiEndPanel
 	If back Or GuiBack() Then mode = optionsFrom
@@ -133,6 +134,13 @@ Function PauseScreen()
 		If GuiButton("Title screen") Then mode = TITLE
 	GuiEndPanel
 	If GuiBack() Then mode = PLAYING
+End Function
+
+; The options back to their defaults: DeletePref removes each, and the controls show their defaults again. The name and
+; the best time stay (ClearPrefs would remove every preference).
+Function ResetOptions()
+	DeletePref "volume" : DeletePref "speed" : DeletePref "light" : DeletePref "green"
+	restyle = True
 End Function
 
 ; The look: a built-in theme, and one accent on top of it. The built-in looks repeat their accent in several keys, so
