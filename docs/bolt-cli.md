@@ -393,11 +393,14 @@ Done          game\export\windows-x64\Cargo Hill (23.8 MB)
 Not signed: Windows may show a SmartScreen warning before it opens. See "Signing" in the export guide.
 ```
 
-**Apps are made on macOS and Windows, for now.** On Linux the export checks the program, packs its media, makes
-sure of the tools and writes the C# project, then stops with code 3 and says that packaging for that system is not
-built yet; `--keep-code` keeps the project, to look at. On a Mac the result is `<out>/macos-arm64/<Name>.app` (or
-`macos-x64` with `--processor x64`, untested). On Windows it is the folder `<out>/windows-x64/<Name>` (or
-`windows-arm64` with `--dotnet-inside --processor arm64`, untested).
+**Apps are made on macOS, Windows and Linux**, each for the system it runs on. On a Mac the result is
+`<out>/macos-arm64/<Name>.app` (or `macos-x64` with `--processor x64`, untested). On Windows it is the folder
+`<out>/windows-x64/<Name>` (or `windows-arm64` with `--dotnet-inside --processor arm64`, untested). On Linux it is the
+folder `<out>/linux-x64/<Name>` (or `linux-arm64` with `--dotnet-inside --processor arm64`, untested): the program,
+named after the game in lower-case letters, digits and `-` (`cargo-hill`), `libglfw.so.3` and `libopenal.so` beside it,
+`game/` with the media, an icon, a `.desktop` file that starts the program from wherever the folder is, and
+`LICENSES.txt`. A native Linux app runs on the Linux version it was made on and newer ones, so make releases on the
+oldest system you want to support; the export says so.
 
 Options:
 
@@ -477,7 +480,8 @@ answer (standard input redirected, as in a script), it stops with code 3 and nam
 
 Native apps also need the system's linker, which Bolt cannot install: Xcode's command line tools on macOS
 (`xcode-select --install`), Visual Studio Build Tools with "Desktop development with C++" on Windows, `clang` and the
-zlib development package on Linux. If it is missing, the export says how to get it and mentions `--dotnet-inside`; it
+zlib development package on Linux (`clang`, or `gcc` when there is no `clang`: `sudo apt install clang zlib1g-dev`
+on Debian and Ubuntu, `sudo dnf install clang zlib-devel` on Fedora). If it is missing, the export says how to get it and mentions `--dotnet-inside`; it
 never switches to the other kind by itself.
 
 #### The C# project
@@ -528,8 +532,8 @@ replaces the folder only if it has the marker, as on macOS.
 - As `bolt run --release --no-wait` runs it, with the settings of `export.json`: no debugger, and the window closes when
   the program ends. The words after the app's name are its `CommandLine()`, without `--`:
   `"Cargo Hill.app/Contents/MacOS/Cargo Hill" autotest`. `Print` also goes to standard output.
-- It reads its media from `Contents/Resources/game` (on Windows, `game` beside the `.exe`, from whatever folder it is
-  started) and saves in the player's save folder,
+- It reads its media from `Contents/Resources/game` (on Windows, `game` beside the `.exe`; on Linux, `game` beside the
+  program; from whatever folder it is started) and saves in the player's save folder,
   `~/Library/Application Support/<id>` (`%APPDATA%\<id>` on Windows, `$XDG_DATA_HOME/<id>` or `~/.local/share/<id>` on
   Linux): reading looks
   there first, then in the app; writing always goes there. A full path elsewhere is left as it is.

@@ -205,7 +205,7 @@ selected, with the caret on that line. The first error of a run is jumped to by 
 
 File > Export… turns the program into an app for players who do not have Bolt, by running `bolt export` (see
 `docs/bolt-cli.md`, "bolt export"): the IDE's own executable in an export mode (`Bolt.Ide export …`), as Run starts
-programs. The IDE has no export code of its own. It works on macOS and Windows for now; on Linux the window says so.
+programs. The IDE has no export code of its own. It works on macOS, Windows and Linux.
 
 Modified tabs of the program are saved first, as for Run, and a file that another includes exports the program that
 includes it. A tab that was never saved, and one of Bolt's own examples, are refused with a message: save the program,
