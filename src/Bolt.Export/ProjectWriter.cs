@@ -89,6 +89,12 @@ public static class ProjectWriter
                 <BoltLibraries Condition="'$(BoltLibraries)' == ''">{Xml(folder)}</BoltLibraries>
               </PropertyGroup>
 
+              <!-- NativeAOT before 10.0.13 crashes on macOS when the program that starts the app left SA_SIGINFO on SIGUSR1
+                   (dotnet/runtime#132900): a native build on an older SDK takes a newer runtime from NuGet. -->
+              <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeFrameworkVersion)' == '' and $([MSBuild]::VersionLessThan('$(BundledNETCoreAppPackageVersion)', '10.0.13'))">
+                <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+              </PropertyGroup>
+
               <ItemGroup>
                 <Compile Include="{ExportProject.CodeFileName}" />
                 <Compile Include="{ExportProject.ProgramFileName}" />
