@@ -98,6 +98,8 @@ Global lastCamY#             ; the camera's height in the frame before: is it go
 Global flyFocus#             ; the depth of field easing out in free flight
 Global flying                ; free flight
 Global flyPitch#, flyYaw#
+Global splash                ; the loading card is shown while the island is built (Splash)
+Global soundsMade            ; MakeSounds has run (behind the loading card, in a plain run)
 
 words$=Lower(CommandLine())
 If Instr(words,"small") Then Graphics3D 640,360,0,2 Else Graphics3D 1280,720,0,2
@@ -107,11 +109,16 @@ AppTitle "Bolt: the island"
 sweep=(Instr(words,"sweep")>0)
 shots=(Instr(words,"shots")>0)
 still=(Instr(words,"still")>0 Or sweep Or shots)
+; the loading card, in a plain run only: the test modes count their frames from the first, so they build unseen
+splash=(Instr(words,"still")+Instr(words,"path")+sweep+shots+Instr(words,"bench")=0)
+Splash "",0
 MakeIsland still
 camera=CreateCamera()
 CameraRange camera,0.1,1300
+Splash "Plotting the tour",0.9
 MakeTour
 MakeEffects camera,still
+If splash Then Splash "Tuning the sounds",0.95 : MakeSounds : Splash "",1 : splash=False
 Flip      ; building drew into textures (the water's cube maps): the first frame shown starts clean
 
 If Instr(words,"path")
@@ -198,7 +205,7 @@ If Instr(words,"shots")
 	End
 EndIf
 
-MakeSounds
+If soundsMade=False Then MakeSounds
 start=MilliSecs()
 previous=start
 tourTime#=0
@@ -243,6 +250,26 @@ Function Shot(t#,file$)
 	SaveBuffer BackBuffer(),file
 	Flip False
 	Print "shot "+t+" s: "+file
+End Function
+
+; ---------------------------------------------------------------- the loading card
+
+; a frame of the loading card: what is being built and how far along (0 to 1), on Bolt's GUI; nothing while splash
+; is off. Building may draw into textures, so the buffer it had is given back.
+Function Splash(what$,done#)
+	If Not splash Then Return
+	Local was=GraphicsBuffer()
+	SetBuffer BackBuffer()
+	ClsColor 10,22,30 : Cls : ClsColor 0,0,0
+	GuiBegin
+	GuiPanel "splash",0,0,440,124,"center"
+	GuiLabel "Bolt: the island","title"
+	GuiLabel what,"muted"
+	GuiProgress done
+	GuiEndPanel
+	GuiEnd
+	Flip
+	SetBuffer was
 End Function
 
 ; ---------------------------------------------------------------- free flight
@@ -293,6 +320,7 @@ End Function
 
 Function MakeSounds()
 	Local i
+	soundsMade=True
 	dripsChannel=StartLoop("cave-drips/cave_drips.ogg")
 	brookChannel=StartLoop("brook/brook.ogg")
 	windChannel=StartLoop("wind/wind.ogg")

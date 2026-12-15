@@ -1827,26 +1827,37 @@ Function MakeIsland(still)
 	; placed by the screen (set here once: every handle of it shares the setting)
 	behind=SceneTexture()
 	TextureCoords behind,2
+	; Splash (main.bb) shows how far the building has come: it takes a few seconds before the first frame
+	Splash "Raising the land",0.0
 	ReadGround
 	ReadPaths
 	SmoothBrook
+	Splash "Lighting the sky",0.1
 	MakeLights
 	MakeSky
 	MakeGround
+	Splash "Filling the sea",0.2
 	MakeSea
+	Splash "Carving the cave",0.3
 	MakeCave
 	MakeStoneShapes
 	MakeCaveThings
+	Splash "Building the hut",0.4
 	MakeHome
 	MakeBrook
+	Splash "Growing the forest",0.5
 	MakeForest
+	Splash "Shaping the beach",0.6
 	MakeShallows
 	MakeBeach
 	MakeBrookStones
+	Splash "Waking the animals",0.7
 	MakeLife
 	Local k
 	For k=0 To 3*ROUND_STONES-1 : HideEntity roundStone(k) : Next
+	Splash "Setting up the party",0.8
 	MakeDisco
+	Splash "Polishing the water",0.85
 	MakeMirrors
 	MakeStory
 End Function
