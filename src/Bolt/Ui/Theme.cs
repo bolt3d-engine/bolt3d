@@ -37,8 +37,10 @@ public sealed class Theme
     static Theme Builtin(IReadOnlyDictionary<string, string> source) =>
         new(new Dictionary<string, string>(), source, Directory.GetCurrentDirectory());
 
-    /// <summary>The folder that <c>font</c>, <c>image</c> and <c>sound</c> paths are relative to. It is the theme
-    /// file's folder for a loaded theme, and the current directory otherwise.</summary>
+    /// <summary>The folder that <c>font</c>, <c>image</c> and <c>sound</c> paths are relative to, as a full path. It is
+    /// the theme file's folder for a loaded theme, the folder given to <see cref="Clone(string)"/>, and otherwise the
+    /// process's current directory when the theme was made (a built-in's get, <see cref="Parse(string, string)"/>).
+    /// It is fixed then: changing the current directory later does not move it.</summary>
     public string BaseFolder { get; }
 
     /// <summary>The theme's scale, from 0.25 to 4. The GUI multiplies its own scale by it.</summary>
@@ -85,7 +87,9 @@ public sealed class Theme
     public Theme Clone() => new(new Dictionary<string, string>(values), builtin, BaseFolder);
 
     /// <summary>A copy of this theme that can be changed on its own, whose <c>font</c>, <c>image</c> and <c>sound</c>
-    /// paths are relative to <paramref name="baseFolder"/> (a program's folder, say, for a built-in theme).</summary>
+    /// paths are relative to <paramref name="baseFolder"/> (a program's folder, say, for a built-in theme). A relative
+    /// <paramref name="baseFolder"/> is made full now, from the process's current directory
+    /// (<see cref="Path.GetFullPath(string)"/>); changing the current directory later does not move it.</summary>
     public Theme Clone(string baseFolder)
     {
         ArgumentException.ThrowIfNullOrEmpty(baseFolder);
