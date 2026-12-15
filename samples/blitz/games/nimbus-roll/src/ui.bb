@@ -1,4 +1,4 @@
-; ui.bb - the display, fonts, text, menus and the frame loop helpers.
+; ui.bb - the display, fonts, text, the menus' look and the frame loop helpers.
 
 Global ShotRequest$ = ""        ; a file name: the next EndFrame saves the picture there
 Global AutoFrames = 0           ; frames shown on the current screen (the autotest moves on by them)
@@ -10,6 +10,10 @@ Function OpenDisplay()
 	SetBuffer BackBuffer()
 	AppTitle GAME_TITLE
 	LoadFonts()
+	; the menus are Bolt's GUI in the game's own look (theme.txt). Under 720 pixels high the GUI would keep its size,
+	; so it shrinks with the window here, as the game's fonts do.
+	GuiTheme "theme.txt"
+	If ScreenH < 720 Then GuiStyle "scale", ScreenH / 720.0
 End Function
 
 Function LoadFonts()
@@ -55,7 +59,7 @@ Function EndFrame()
 		ShotRequest = ""
 	EndIf
 	If KeyHit(KEY_F12) And (Not AutoTest)
-		SaveBuffer BackBuffer(), SaveDir + "screenshot" + MilliSecs() + ".png"
+		SaveBuffer BackBuffer(), "screenshot" + MilliSecs() + ".png"
 	EndIf
 	Flip
 	FrameCount = FrameCount + 1
@@ -70,7 +74,7 @@ End Function
 ; Fades the picture to (or from) dark: drawn over everything as bands of a dark colour.
 Function DrawFade(a#)
 	If a <= 0 Then Return
-	If a > 1 Then a = 1
+	a = Clamp(a, 0, 1)
 	; no alpha in 2D drawing: dither a grid of dark lines, then black at full fade
 	If a >= 0.99
 		Color 0, 0, 0 : Rect 0, 0, GraphicsWidth(), GraphicsHeight(), True
@@ -86,117 +90,21 @@ Function DrawFade(a#)
 End Function
 
 ; ---------------------------------------------------------------------------------------------------------------
-; Menus: a list of items, picked with the arrows and Enter, or with the mouse.
+; Menus: Bolt's GUI does the choosing (the arrows or Tab move, Enter or a click picks, Esc is GuiBack); these add the
+; game's sounds to it.
 
-Const MAX_ITEMS = 24
-Dim MenuText$(MAX_ITEMS), MenuValue$(MAX_ITEMS), MenuEnabled(MAX_ITEMS)
-Dim MenuY(MAX_ITEMS)
-Global MenuCount = 0, MenuSel = 1, MenuX = 0, MenuTop = 0, MenuWidth = 0, MenuLeftRight = 0
-Global MenuMouseX = -1, MenuMouseY = -1
-
-Function MenuClear()
-	MenuCount = 0
-End Function
-
-Function MenuAdd(t$, value$ = "", enabled = True)
-	MenuCount = MenuCount + 1
-	MenuText(MenuCount) = t : MenuValue(MenuCount) = value : MenuEnabled(MenuCount) = enabled
-	Return MenuCount
-End Function
-
-; Handles the keys and the mouse for the menu. Returns the item chosen (Enter or click), -1 for back (Esc),
-; 0 when nothing happened. MenuLeftRight is -1 or 1 when Left or Right was pressed on the selected item.
-Function MenuInput()
-	MenuLeftRight = 0
-	If MenuSel < 1 Then MenuSel = 1
-	If KeyHit(KEY_UP) Or KeyHit(KEY_W)
-		MenuMove(-1)
-	EndIf
-	If KeyHit(KEY_DOWN) Or KeyHit(KEY_S)
-		MenuMove(1)
-	EndIf
-	If KeyHit(KEY_LEFT) Or KeyHit(KEY_A) Then MenuLeftRight = -1
-	If KeyHit(KEY_RIGHT) Or KeyHit(KEY_D) Then MenuLeftRight = 1
-	; the mouse: hovering picks, clicking chooses
-	mx = MouseX() : my = MouseY()
-	moved = (mx <> MenuMouseX Or my <> MenuMouseY)
-	MenuMouseX = mx : MenuMouseY = my
-	SetFont FontMenu
-	hit = 0
-	For i = 1 To MenuCount
-		If MenuEnabled(i) And my >= MenuY(i) - 4 And my < MenuY(i) + FontHeight() + 4 And mx >= MenuX - 20 And mx < MenuX + MenuWidth + 20
-			If moved And MenuSel <> i Then MenuSel = i : MenuSfx(SndMove)
-			hit = i
-		EndIf
-	Next
-	If MouseHit(1) And hit > 0
-		MenuSel = hit
-		If MenuValue(hit) <> "" Then MenuLeftRight = 1 : Return 0
+; A GUI button that clicks when pressed.
+Function Button(t$, cls$ = "")
+	If GuiButton(t, cls)
 		MenuSfx(SndClick)
-		Return hit
+		Return True
 	EndIf
-	If MouseHit(2) Then MenuLeftRight = -1
-	If KeyHit(KEY_ENTER) Or KeyHit(KEY_NUMENTER) Or KeyHit(KEY_SPACE)
-		If MenuEnabled(MenuSel)
-			MenuSfx(SndClick)
-			Return MenuSel
-		EndIf
-	EndIf
-	If KeyHit(KEY_ESC) Or KeyHit(KEY_BACKSPACE)
-		MenuSfx(SndClick)
-		Return -1
-	EndIf
-	If MenuLeftRight <> 0 Then MenuSfx(SndMove)
-	Return 0
+	Return False
 End Function
 
-Function MenuMove(d)
-	For k = 1 To MenuCount
-		MenuSel = MenuSel + d
-		If MenuSel < 1 Then MenuSel = MenuCount
-		If MenuSel > MenuCount Then MenuSel = 1
-		If MenuEnabled(MenuSel) Then Exit
-	Next
-	MenuSfx(SndMove)
-End Function
-
-; Draws the menu centred at x, from y down. Items with a value show it on the right.
-Function MenuDraw(x, y, width = 0)
-	SetFont FontMenu
-	gap = FontHeight() + Int(14 * ScreenH / 720.0)
-	If width = 0
-		For i = 1 To MenuCount
-			w = StringWidth(MenuText(i))
-			If MenuValue(i) <> "" Then w = w + 60 + StringWidth(MenuValue(i))
-			If w > width Then width = w
-		Next
-	EndIf
-	MenuX = x - width / 2 : MenuTop = y : MenuWidth = width
-	Panel(MenuX - 40, y - 24, width + 80, gap * MenuCount + 34)
-	For i = 1 To MenuCount
-		MenuY(i) = y + (i - 1) * gap
-		If i = MenuSel
-			Color 70, 120, 220
-			Rect MenuX - 24, MenuY(i) - 6, width + 48, FontHeight() + 12, True
-			Color 190, 220, 255
-			Rect MenuX - 24, MenuY(i) - 6, width + 48, FontHeight() + 12, False
-			pulse = 200 + Sin(FrameCount * 6) * 55
-			r = 255 : g = 255 : b = pulse
-		Else
-			r = 225 : g = 230 : b = 245
-		EndIf
-		If Not MenuEnabled(i) Then r = 120 : g = 125 : b = 140
-		If MenuValue(i) <> ""
-			ShadowText(MenuX, MenuY(i), MenuText(i), r, g, b, False, 0)
-			ShadowText(MenuX + width, MenuY(i), MenuValue(i), 255, 220, 120, False, 2)
-			If i = MenuSel
-				ShadowText(MenuX + width - StringWidth(MenuValue(i)) - 26, MenuY(i), "<", 255, 220, 120, False, 0)
-				ShadowText(MenuX + width + 10, MenuY(i), ">", 255, 220, 120, False, 0)
-			EndIf
-		Else
-			ShadowText(x, MenuY(i), MenuText(i), r, g, b, False, 1)
-		EndIf
-	Next
+; A tick when the keys move between choices. Called after GuiEnd in every menu frame.
+Function MenuKeySounds()
+	If KeyHit(KEY_UP) Or KeyHit(KEY_DOWN) Or KeyHit(KEY_TAB) Then MenuSfx(SndMove)
 End Function
 
 Function DrawTitle(y, size = 0)

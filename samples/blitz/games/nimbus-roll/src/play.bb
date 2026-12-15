@@ -2,7 +2,7 @@
 
 Global Cam = 0, CamPivot = 0, Sun = 0, Glow = 0
 Global Ball = 0, BallKind = BALL_NORMAL, BallShadow = 0
-Global CamYaw# = 0, CamPitch# = 24, CamDist# = 7.0
+Global CamYaw# = 0, CamPitch# = 24
 Global CamX#, CamY#, CamZ#
 Global Grounded = 0, GroundEnt = 0, GroundNY# = 0, AirTime# = 0, JumpCool# = 0, LastImpact# = 0
 Global CheckX#, CheckY#, CheckZ#, CheckYaw#
@@ -14,6 +14,7 @@ Global PlayResult = 0      ; 1 finished, 2 game over, 3 quit to menu, 4 restart
 Global HeavyHintTime# = 0
 Global GoalX#, GoalY#, GoalZ#
 Global SoftLanding = 0
+Global Gravity# = 20.0      ; the world's pull, read from its tweak when a level starts
 
 Const RESULT_DONE = 1, RESULT_GAMEOVER = 2, RESULT_QUIT = 3, RESULT_RESTART = 4
 
@@ -113,10 +114,11 @@ Function DriveBall(ix#, iz#, jump)
 	l# = Sqr(ix * ix + iz * iz)
 	If l > 1 Then ix = ix / l : iz = iz / l : l = 1
 	vx# = EntityVelocityX(Ball) : vz# = EntityVelocityZ(Ball)
-	If Grounded Then acc# = 15 Else acc# = 6
-	maxSpeed# = 9
-	If BallKind = BALL_HEAVY Then maxSpeed = 7.5 : acc = acc * 0.85
-	If BallKind = BALL_LIGHT Then maxSpeed = 10
+	; the numbers to tune are tweaks: bolt check --tweaks lists them, tweaks.cfg or --tweak changes them
+	If Grounded Then acc# = Tweak("ball/accel", 15, 5, 30) Else acc# = Tweak("ball/air-accel", 6, 0, 15)
+	maxSpeed# = Tweak("ball/top-speed", 9, 4, 16)
+	If BallKind = BALL_HEAVY Then maxSpeed = Tweak("ball/heavy-top-speed", 7.5, 3, 14) : acc = acc * 0.85
+	If BallKind = BALL_LIGHT Then maxSpeed = Tweak("ball/light-top-speed", 10, 4, 18)
 	fx# = ix * acc : fz# = iz * acc
 	; above top speed, push no further along the way it already goes
 	sp# = Sqr(vx * vx + vz * vz)
@@ -131,9 +133,9 @@ Function DriveBall(ix#, iz#, jump)
 	ForceEntity Ball, fx * m, 0, fz * m
 	If jump And Grounded And JumpCool <= 0
 		Select BallKind
-			Case BALL_LIGHT : jv# = 9.5
-			Case BALL_HEAVY : jv# = 4.0
-			Default : jv# = 7.2
+			Case BALL_LIGHT : jv# = Tweak("ball/light-jump", 9.5, 3, 16)
+			Case BALL_HEAVY : jv# = Tweak("ball/heavy-jump", 4.0, 1, 10)
+			Default : jv# = Tweak("ball/jump", 7.2, 3, 12)
 		End Select
 		vy# = EntityVelocityY(Ball)
 		If vy < 0 Then vy = 0
@@ -148,7 +150,8 @@ End Function
 
 Function StartLevel(n)
 	LevelTime = 0 : CamLift = 0
-	WorldGravity 0, -GRAVITY, 0
+	Gravity = Tweak("world/gravity", 20, 5, 40)
+	WorldGravity 0, -Gravity, 0
 	LoadLevelFile(n)
 	BuildLevel()
 	MakeSky(LvlSky, Cam)
@@ -193,11 +196,16 @@ End Function
 ; ---------------------------------------------------------------------------------------------------------------
 ; The camera
 
+; How far behind the ball the camera stays.
+Function CamDist#()
+	Return Tweak("camera/distance", 7, 4, 12)
+End Function
+
 Function PlaceCameraNow()
 	bx# = EntityX(Ball) : by# = EntityY(Ball) : bz# = EntityZ(Ball)
-	CamX = bx - Sin(CamYaw) * Cos(CamPitch) * CamDist
-	CamY = by + Sin(CamPitch) * CamDist + 0.6
-	CamZ = bz - Cos(CamYaw) * Cos(CamPitch) * CamDist
+	CamX = bx - Sin(CamYaw) * Cos(CamPitch) * CamDist()
+	CamY = by + Sin(CamPitch) * CamDist() + 0.6
+	CamZ = bz - Cos(CamYaw) * Cos(CamPitch) * CamDist()
 	PositionEntity Cam, CamX, CamY, CamZ
 	PointEntity Cam, Ball
 End Function
@@ -208,15 +216,16 @@ Function UpdateCamera(dt#)
 	; turn by keys and mouse
 	turn# = 0
 	If Not Autopilot
-		If KeyDown(ActionKey(ACT_CAMLEFT)) Then turn = turn + 110 * dt
-		If KeyDown(ActionKey(ACT_CAMRIGHT)) Then turn = turn - 110 * dt
+		turnSpeed# = Tweak("camera/turn-speed", 110, 30, 240)
+		If KeyDown(ActionKey(ACT_CAMLEFT)) Then turn = turn + turnSpeed * dt
+		If KeyDown(ActionKey(ACT_CAMRIGHT)) Then turn = turn - turnSpeed * dt
 		If SetMouseLook
 			mx# = MouseXSpeed()
 			my# = MouseYSpeed()
 			MoveMouse GraphicsWidth() / 2, GraphicsHeight() / 2
 			turn = turn - mx * SetMouseSens * 0.06
 			If SetInvertCam Then my = -my
-			CamPitch = ClampF(CamPitch + my * SetMouseSens * 0.04, 8, 60)
+			CamPitch = Clamp(CamPitch + my * SetMouseSens * 0.04, 8, 60)
 		EndIf
 	EndIf
 	CamYaw = CamYaw + turn
@@ -224,34 +233,32 @@ Function UpdateCamera(dt#)
 	vx# = EntityVelocityX(Ball) : vz# = EntityVelocityZ(Ball)
 	sp# = Sqr(vx * vx + vz * vz)
 	If (SetAutoCam Or Autopilot) And sp > 2.5 And Abs(turn) < 0.01 And (Not Falling)
-		want# = ATan2(vx, vz)          ; the yaw that looks along the motion
-		diff# = want - CamYaw
-		While diff > 180 : diff = diff - 360 : Wend
-		While diff < -180 : diff = diff + 360 : Wend
-		If Abs(diff) < 150 Then CamYaw = CamYaw + diff * ClampF((sp - 2.5) * 0.25, 0, 1) * 1.6 * dt
+		diff# = AngleDiff(CamYaw, ATan2(vx, vz))     ; the turn that looks along the motion
+		If Abs(diff) < 150 Then CamYaw = CamYaw + diff * Clamp((sp - 2.5) * 0.25, 0, 1) * 1.6 * dt
 	EndIf
-	tx# = bx - Sin(CamYaw) * Cos(CamPitch) * CamDist
-	ty# = by + Sin(CamPitch) * CamDist + 0.6 + CamLift
-	tz# = bz - Cos(CamYaw) * Cos(CamPitch) * CamDist
+	tx# = bx - Sin(CamYaw) * Cos(CamPitch) * CamDist()
+	ty# = by + Sin(CamPitch) * CamDist() + 0.6 + CamLift
+	tz# = bz - Cos(CamYaw) * Cos(CamPitch) * CamDist()
 	If Falling
 		tx = CamX : tz = CamZ : ty = CamY
 	EndIf
-	k# = 1 - Exp(-dt * 7)
-	CamX = CamX + (tx - CamX) * k
-	CamY = CamY + (ty - CamY) * k
-	CamZ = CamZ + (tz - CamZ) * k
+	; glide after the ball: half of the way left in a tenth of a second
+	follow# = Tweak("camera/follow", 0.1, 0.02, 0.5)
+	CamX = Damp(CamX, tx, follow, dt)
+	CamY = Damp(CamY, ty, follow, dt)
+	CamZ = Damp(CamZ, tz, follow, dt)
 	; keep walls from coming between camera and ball
 	px# = CamX : py# = CamY : pz# = CamZ
 	If Not Falling
 		dx# = px - bx : dy# = py - by : dz# = pz - bz
 		If LinePick(bx, by + 0.2, bz, dx, dy, dz, 0.2)
 			; rise over the wall first; pull in only while still rising
-			CamLift = ClampF(CamLift + dt * 8, 0, 5)
+			CamLift = Approach(CamLift, 5, dt * 8)
 			If CamLift > 4.9
 				px = PickedX() - dx * 0.05 : py = PickedY() - dy * 0.05 + 0.3 : pz = PickedZ() - dz * 0.05
 			EndIf
 		Else
-			CamLift = ClampF(CamLift - dt * 0.8, 0, 5)
+			CamLift = Approach(CamLift, 0, dt * 0.8)
 		EndIf
 	EndIf
 	PositionEntity Cam, px, py, pz
@@ -357,7 +364,7 @@ Function WpCornerSpeed#(w.Waypoint)
 	al# = Sqr(ax * ax + az * az) : el# = Sqr(ex * ex + ez * ez)
 	If al < 0.001 Or el < 0.001 Then Return w\speed
 	cosA# = (ax * ex + az * ez) / (al * el)
-	sp# = 1.5 + (w\speed - 1.5) * ClampF(cosA, 0, 1) ^ 3
+	sp# = 1.5 + (w\speed - 1.5) * Clamp(cosA, 0, 1) ^ 3
 	If nxt\speed < sp Then sp = nxt\speed
 	Return sp
 End Function
@@ -458,9 +465,9 @@ Function ThingsMeetBall(dt#)
 				If d2 < rr * rr And dy > -0.3 And dy < 1.3 And d2 > 0.0001
 					d# = Sqr(d2)
 					If t\t <= 0.1
-						kick# = 13
-						If BallKind = BALL_LIGHT Then kick = 17
-						If BallKind = BALL_HEAVY Then kick = 8
+						kick# = Tweak("bumper/kick", 13, 5, 25)
+						If BallKind = BALL_LIGHT Then kick = kick * 17 / 13.0
+						If BallKind = BALL_HEAVY Then kick = kick * 8 / 13.0
 						EntityVelocity Ball, dx / d * kick, 2.5, dz / d * kick
 						t\t = 0.25
 						Sfx(SndBumper)
@@ -602,14 +609,14 @@ Function PlayStep(dt#, input)
 		InX = 0 : InZ = 0
 	EndIf
 	If (Not Falling) And (Not Finished) Then DriveBall(InX, InZ, jump)
-	If Finished Then ForceEntity Ball, 0, GRAVITY * BallMass(BallKind), 0
+	If Finished Then ForceEntity Ball, 0, Gravity * BallMass(BallKind), 0
 
 	UpdateMovingThings(LevelTime)
 	CarryBall()
 	LastImpact = 0
 	UpdateWorld
 	ReadContacts()
-	If LastImpact > 60 * BallMass(BallKind) And AirTime > 0.25 Then Sfx(SndBounce, ClampF(LastImpact / (200 * BallMass(BallKind)), 0.2, 1))
+	If LastImpact > 60 * BallMass(BallKind) And AirTime > 0.25 Then Sfx(SndBounce, Clamp(LastImpact / (200 * BallMass(BallKind)), 0.2, 1))
 	If Grounded Then AirTime = 0 Else AirTime = AirTime + dt
 
 	If (Not Falling) And (Not Finished) Then ThingsMeetBall(dt)
@@ -638,8 +645,9 @@ Function PlayStep(dt#, input)
 
 	; sound loops
 	sp# = Sqr(EntityVelocityX(Ball) ^ 2 + EntityVelocityZ(Ball) ^ 2)
-	rv# = 0 : If Grounded Then rv = ClampF(sp / 10, 0, 0.6)
-	wv# = ClampF(0.15 + Abs(EntityVelocityY(Ball)) / 30, 0, 0.6)
+	Watch "ball/speed", sp
+	rv# = 0 : If Grounded Then rv = Clamp(sp / 10, 0, 0.6)
+	wv# = Clamp(0.15 + Abs(EntityVelocityY(Ball)) / 30, 0, 0.6)
 	UpdateLoops(rv, 1, wv)
 End Function
 
@@ -678,7 +686,7 @@ Function DrawHud()
 	; messages and hints
 	If MsgTime > 0
 		SetFont FontBig
-		a# = ClampF(MsgTime * 2, 0, 1)
+		a# = Clamp(MsgTime * 2, 0, 1)
 		ShadowText(w / 2, h / 4, MsgText, 255, 255, 255 * a, True)
 	EndIf
 	If HintText <> "" And (Not Finished)
