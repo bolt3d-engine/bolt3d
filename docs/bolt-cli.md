@@ -586,7 +586,9 @@ environment variable `BOLT_TRACE=1` and run again (in PowerShell `$env:BOLT_TRAC
 Debug mode is the default: the program is compiled with its checks (array bounds, call stack, line tracking), runtime errors
 come with the Blitz call stack, and `Stop`, Ctrl+C and Ctrl+Break pause the program at a debugger prompt; it also waits for a
 key at its end so that you can read what is on the screen. `--release` compiles without the checks and without the
-debugger, so it is faster, `Stop` does nothing, and the program closes its window when it ends.
+debugger, so it is faster, `Stop` does nothing, and the program closes its window when it ends. In debug mode, a program
+that uses `Tweak` or `Watch` also has the F1 panel for changing its tweaks while it runs (the help's "Tuning with tweaks");
+it is drawn over the window only, so `--shot` pictures never show it, and `--input` can press F1 (`5 key f1 press`).
 
 ## The debugger
 
