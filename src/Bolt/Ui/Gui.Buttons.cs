@@ -8,7 +8,8 @@ public sealed partial class Gui
     internal readonly record struct Press(bool Hover, bool Held, bool Clicked);
 
     /// <summary>A button. Its natural size is its text's size plus the <c>padding</c> on each side. Returns true on
-    /// the frame the player clicks it: a press and a release over it, with the pointer held on it between.</summary>
+    /// the frame the player clicks it (a press and a release over it, with the pointer held on it between), or presses
+    /// Enter, Space or the gamepad's A while it has the focus.</summary>
     public bool Button(string text, string? cls = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -21,17 +22,20 @@ public sealed partial class Gui
         float padding = NumberOf("button", cls, "padding");
         var rect = Place(size + new Vector2(2 * padding));
         var press = Interact(id, rect);
+        bool focused = Focusable(id, rect, press);
+        bool clicked = press.Clicked || Activated(focused);
         DrawBox("button", cls, rect, FillOf("button", cls, press));
         var at = new Vector2(MathF.Max(rect.X + padding, rect.X + (rect.Width - size.X) / 2),
             rect.Y + (rect.Height - size.Y) / 2);
         painter.Text(font, shown, at, ColorOf("button", cls, "text-color"));
-        if (press.Clicked)
+        DrawRing(focused, "button", cls, rect);
+        if (clicked)
             RequestSound("button", cls);
-        return press.Clicked;
+        return clicked;
     }
 
-    /// <summary>A check box: a square as high as the text, then the text after the <c>spacing</c>. A click turns the
-    /// value over and returns true on that frame.</summary>
+    /// <summary>A check box: a square as high as the text, then the text after the <c>spacing</c>. A click, or Enter,
+    /// Space or the gamepad's A while it has the focus, turns the value over and returns true on that frame.</summary>
     public bool CheckBox(string text, ref bool value, string? cls = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -45,7 +49,9 @@ public sealed partial class Gui
         float spacing = NumberOf("checkbox", cls, "spacing");
         var rect = Place(new Vector2(side + spacing + size.X, MathF.Max(side, size.Y)));
         var press = Interact(id, rect);
-        if (press.Clicked)
+        bool focused = Focusable(id, rect, press);
+        bool clicked = press.Clicked || Activated(focused);
+        if (clicked)
         {
             value = !value;
             RequestSound("checkbox", cls);
@@ -62,7 +68,8 @@ public sealed partial class Gui
                 default, NumberOf("checkbox", cls, "radius"), NumberOf("checkbox", cls, "border"));
         }
         painter.Text(font, shown, new Vector2(box.Right + spacing, rect.Y + (rect.Height - size.Y) / 2), textColor);
-        return press.Clicked;
+        DrawRing(focused, "checkbox", cls, rect);
+        return clicked;
     }
 
     // The fill of a control: pressed-color while pressed with the pointer on it, hover-color under the pointer, else

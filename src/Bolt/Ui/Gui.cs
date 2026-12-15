@@ -66,8 +66,8 @@ public sealed partial class Gui
     /// control was held: the game should not take the mouse.</summary>
     public bool WantsMouse { get; private set; }
 
-    /// <summary>True when, at the last <see cref="End"/>, a control had the keys (a text field being typed in): the
-    /// game should not take the keys.</summary>
+    /// <summary>True when, at the last <see cref="End"/>, a text field had the keys for typing, or a key or the
+    /// gamepad moved the focus or acted on a control in that frame: the game should not take the keys.</summary>
     public bool WantsKeys { get; private set; }
 
     /// <summary>When true (the default), keys and the gamepad move between controls. When false they are left to the
@@ -140,6 +140,7 @@ public sealed partial class Gui
         panelIds.Clear();
         pressedSeen = false;
         keysSeen = false;
+        BeginFocus();
         LastRect = default;
         root.StartBlock(GuiLayout.Kind.Column, "", 0, 0, ScreenWidth, NumberOf("column", null, "spacing"));
     }
@@ -170,7 +171,8 @@ public sealed partial class Gui
         // The keys are lost when their text field was not drawn this frame.
         if (!keysSeen)
             keysId = null;
-        WantsKeys = keysId != null;
+        EndFocus();
+        WantsKeys = keysId != null || navigated;
         (lastPanels, lastPanelIds) = (new List<Rect>(panels), new List<string>(panelIds));
         Sweep();
         try

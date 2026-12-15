@@ -9,7 +9,8 @@ public sealed partial class Gui
 
     /// <summary>A horizontal slider: the text, then a track after the <c>spacing</c>, filled in the
     /// <c>fill-color</c> up to the thumb, which is in the <c>text-color</c>. Pressing on the track sets the
-    /// value at the pointer, and dragging follows the pointer while the button stays down, even off the control. The
+    /// value at the pointer, and dragging follows the pointer while the button stays down, even off the control. While it
+    /// has the focus, Left and Right (or the gamepad's pad) move it by a twentieth of the range. The
     /// value is kept within <paramref name="min"/> and <paramref name="max"/> (swapped when min is the larger); a value
     /// outside them is drawn at the nearer end and left as it is until the player moves it. Returns true on a frame the
     /// value changed.</summary>
@@ -42,6 +43,16 @@ public sealed partial class Gui
             changed = next != value;
             value = next;
         }
+        bool focused = Focusable(id, rect, press);
+        if (focused && slideStep != 0)
+        {
+            // Left and Right move a twentieth of the range from where the value is drawn.
+            Used();
+            float from = float.IsNaN(value) ? min : Math.Clamp(value, min, max);
+            float next = Math.Clamp(from + slideStep * (max - min) / 20, min, max);
+            changed |= next != value;
+            value = next;
+        }
 
         float shownValue = float.IsNaN(value) ? min : Math.Clamp(value, min, max);
         float at = max > min ? (shownValue - min) / (max - min) : 0;
@@ -57,6 +68,7 @@ public sealed partial class Gui
         var textColor = ColorOf("slider", cls, "text-color");
         painter.Box(new Rect(thumbX, track.Y, thumbWidth, track.Height), textColor, default, radius, border);
         painter.Text(font, shown, new Vector2(rect.X, rect.Y + (rect.Height - size.Y) / 2), textColor);
+        DrawRing(focused, "slider", cls, rect);
         return changed;
     }
 

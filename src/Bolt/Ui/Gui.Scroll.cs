@@ -107,9 +107,10 @@ public sealed partial class Gui
         return true;
     }
 
-    /// <summary>Scrolls the innermost open scroll region so that a rectangle laid out in it (in GUI units, as placed
-    /// this frame) is in sight from the next frame: its top when it is above the region or taller than it, else its
-    /// bottom. Does nothing outside a scroll region.</summary>
+    /// <summary>Scrolls the open scroll regions so that a rectangle laid out in the innermost (in GUI units, as placed
+    /// this frame) is in sight from the next frame: its top when it is above a region or taller than it, else its
+    /// bottom. The innermost region scrolls first; each region around it then shows the part of the rectangle in sight
+    /// in the region inside it. Does nothing outside a scroll region.</summary>
     internal void ScrollIntoView(Rect rect)
     {
         for (int i = open.Count - 1; i >= 0; i--)
@@ -118,12 +119,17 @@ public sealed partial class Gui
                 continue;
             var state = open[i].Scroll!;
             var region = open[i].Panel;
+            float before = state.Offset;
             if (rect.Y < region.Y)
                 state.Offset -= region.Y - rect.Y;
             else if (rect.Bottom > region.Bottom)
                 state.Offset += MathF.Min(rect.Bottom - region.Bottom, rect.Y - region.Y);
-            // Kept within the content when the region closes.
-            return;
+            // Kept within the content as last measured (and again when the region closes).
+            state.Offset = Math.Clamp(state.Offset, 0, MathF.Max(0, state.Content - region.Height));
+            // Where the rectangle will be next frame, cut to this region, is what the region around it must show.
+            float top = MathF.Max(rect.Y - (state.Offset - before), region.Y);
+            float bottom = MathF.Min(rect.Bottom - (state.Offset - before), region.Bottom);
+            rect = new Rect(rect.X, top, rect.Width, MathF.Max(0, bottom - top));
         }
     }
 }

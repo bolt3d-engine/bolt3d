@@ -11,6 +11,19 @@ public sealed class GuiValueTests
 
     static Color TextColor => Theme.Dark.GetColor("slider", null, "text-color");
 
+    // The slider tests find the fill by its colour, so it gets one of its own: in the built-in themes the fill-color
+    // equals the focus-color, which the focus ring is drawn in.
+    static readonly Color SliderFill = new(0x13, 0xa0, 0x5f, 0xff);
+
+    static GuiTesting SliderTesting()
+    {
+        var t = new GuiTesting();
+        t.Gui.Theme = Theme.Parse("slider.fill-color = #13a05f");
+        Assert.NotEqual(SliderFill, t.Gui.Theme.GetColor("slider", null, "focus-color"));
+        Assert.NotEqual(SliderFill, t.Gui.Theme.GetColor("slider", null, "text-color"));
+        return t;
+    }
+
     // The bounds of the quads of a colour drawn in the last Run, or null when there are none.
     static Rect? BoundsOf(GuiTesting t, int before, Color color)
     {
@@ -43,7 +56,7 @@ public sealed class GuiValueTests
     [Fact]
     public void Pressing_the_track_sets_the_value_at_the_pointer()
     {
-        using var t = new GuiTesting();
+        using var t = SliderTesting();
         float value = 0;
         Assert.False(RunSlider(t, ref value, 0, 1, GuiTesting.Input(), out var rect));
         Assert.Equal(0, value);
@@ -51,10 +64,10 @@ public sealed class GuiValueTests
         Assert.True(changed);
         Assert.Equal(0.5f, value, 0.01f);
 
-        // Drawn at 0.5: the fill (the theme's fill-color) runs from the track's start to the thumb's centre.
+        // Drawn at 0.5: the fill (the slider's fill-color) runs from the track's start to the thumb's centre.
         int before = t.Fake.Quads().Count;
         RunSlider(t, ref value, 0, 1, GuiTesting.Input(Centre(rect), down: true), out _);
-        var fill = BoundsOf(t, before, Theme.Dark.GetColor("slider", null, "fill-color"));
+        var fill = BoundsOf(t, before, SliderFill);
         var thumb = BoundsOf(t, before, TextColor);
         Assert.NotNull(fill);
         Assert.NotNull(thumb);
@@ -66,7 +79,7 @@ public sealed class GuiValueTests
     [Fact]
     public void Dragging_off_the_control_keeps_following()
     {
-        using var t = new GuiTesting();
+        using var t = SliderTesting();
         float value = 2;
         RunSlider(t, ref value, 2, 4, GuiTesting.Input(), out var rect);
         RunSlider(t, ref value, 2, 4, GuiTesting.Input(Centre(rect), down: true, pressed: true), out _);
@@ -85,7 +98,7 @@ public sealed class GuiValueTests
     [Fact]
     public void The_value_is_clamped_and_min_max_may_be_swapped()
     {
-        using var t = new GuiTesting();
+        using var t = SliderTesting();
         float value = 5;
         RunSlider(t, ref value, 0, 1, GuiTesting.Input(), out var rect);
         int before = t.Fake.Quads().Count;

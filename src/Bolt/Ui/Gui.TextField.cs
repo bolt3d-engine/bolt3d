@@ -20,8 +20,9 @@ public sealed partial class Gui
     bool keysSeen;
 
     /// <summary>A one-line text field: the text, then after the <c>spacing</c> a box in the <c>color</c> with the
-    /// value inside its <c>padding</c>. Clicking it gives it the keys (its border turns the <c>focus-color</c>);
-    /// clicking elsewhere, Enter or Escape takes them away. While it has the keys, typing inserts at the caret,
+    /// value inside its <c>padding</c>. Clicking it, or Enter or the gamepad's A while it has the focus, gives it the
+    /// keys (its border turns the <c>focus-color</c>); clicking elsewhere, Enter, Escape or moving the focus away takes
+    /// them away (Enter and Escape keep the focus on it). While it has the keys, typing inserts at the caret,
     /// Left, Right, Home and End move it (with Shift they select), Backspace and Delete erase, and Ctrl+A, Ctrl+C and
     /// Ctrl+V select all, copy and paste (Command on macOS). A line break in the value is shown as a space and kept;
     /// pasted text keeps only its first line. The text scrolls sideways to keep the caret in view. Returns true on a
@@ -56,18 +57,23 @@ public sealed partial class Gui
         {
             if (press.Held)
             {
-                keysId = id;
+                TakeKeys(id, state);
                 state.MoveTo(Nearest(offsets, Pointer.X - inner.X + state.Scroll), false);
-                state.BlinkFrom = input.Time;
             }
             else if (keysId == id)
                 keysId = null;
         }
+        bool hasFocus = Focusable(id, rect, press);
+        // Enter or the gamepad's A on the focused field gives it the keys; that frame's keys are not typed into it.
+        bool took = keysId != id && Activated(hasFocus, space: false);
+        if (took)
+            TakeKeys(id, state);
         bool focused = keysId == id;
-        // A key held while the field had no keys does not repeat when it gets them back: it needs a new press.
         if (!focused)
             state.RepeatKey = null;
-        if (focused)
+        if (focused && took)
+            keysSeen = true;
+        else if (focused)
         {
             keysSeen = true;
             Edit(state, ref value);
@@ -125,7 +131,19 @@ public sealed partial class Gui
             painter.Text(font, shown[first..last], new Vector2(inner.X + offsets[first] - state.Scroll, inner.Y),
                 textColor);
         painter.Text(font, label, new Vector2(rect.X, rect.Y + (rect.Height - labelSize.Y) / 2), textColor);
+        DrawRing(hasFocus, "textfield", cls, rect);
         return !string.Equals(value, before, StringComparison.Ordinal);
+    }
+
+    // Gives a field the keys for typing (and the focus). A key held as it gets them does not repeat: it needs a new
+    // press.
+    void TakeKeys(string id, TextEditState state)
+    {
+        if (keysId != id)
+            state.RepeatKey = null;
+        keysId = id;
+        focusId = id;
+        state.BlinkFrom = input.Time;
     }
 
     // The keys of this frame applied to a focused field's value.
