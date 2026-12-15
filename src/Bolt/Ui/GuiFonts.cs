@@ -19,8 +19,8 @@ internal static class GuiFonts
 
     /// <summary>The font a theme names, at its size times the scale in whole pixels (at least 1). <c>builtin</c> is
     /// Bolt's built-in font (ProggyClean); <c>gui</c> and <c>gui-semibold</c>, and the family names <c>Inter</c> and
-    /// <c>Inter SemiBold</c>, are the GUI's embedded font; another name is a font file in the theme's folder, else an
-    /// installed font, else the built-in font.</summary>
+    /// <c>Inter SemiBold</c>, are the GUI's embedded font (these names match in any case); another name is a font file
+    /// in the theme's folder, else an installed font, else the built-in font.</summary>
     public static Font Get(Theme theme, FontSpec spec, float scale, long frame)
     {
         GraphicsDevice.CheckThread();
@@ -45,16 +45,16 @@ internal static class GuiFonts
         return font;
     }
 
-    // A font name as loaded: builtin, gui or gui-semibold, the full path of a file in the theme's folder, or else the
-    // name of an installed font. The embedded fonts come before files and installed fonts, so a theme naming Inter
-    // gets the same font on every computer. Looked up on disk once per folder and name.
+    // A font name as loaded: builtin, gui or gui-semibold (named in any case), the full path of a file in the theme's
+    // folder, or else the name of an installed font. The embedded fonts come before files and installed fonts, so a
+    // theme naming Inter gets the same font on every computer. Looked up on disk once per folder and name.
     static string Resolve(string folder, string name)
     {
-        if (name == ThemeValues.BuiltinFont)
-            return name;
-        if (name == ThemeValues.GuiFont || name.Equals(GuiFamily, StringComparison.OrdinalIgnoreCase))
+        if (Is(name, ThemeValues.BuiltinFont))
+            return ThemeValues.BuiltinFont;
+        if (Is(name, ThemeValues.GuiFont) || Is(name, GuiFamily))
             return ThemeValues.GuiFont;
-        if (name == ThemeValues.GuiSemiboldFont || name.Equals(GuiSemiboldFamily, StringComparison.OrdinalIgnoreCase))
+        if (Is(name, ThemeValues.GuiSemiboldFont) || Is(name, GuiSemiboldFamily))
             return ThemeValues.GuiSemiboldFont;
         if (resolved.TryGetValue((folder, name), out string? found))
             return found;
@@ -64,6 +64,8 @@ internal static class GuiFonts
         resolved[(folder, name)] = found;
         return found;
     }
+
+    static bool Is(string name, string other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
 
     static Font Load(string name, int pixels)
     {

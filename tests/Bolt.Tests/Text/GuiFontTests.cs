@@ -26,14 +26,17 @@ public sealed class GuiFontTests
         Assert.NotEqual(builtin.MeasureText(Sample), regular.MeasureText(Sample));
     }
 
+    // The names match in any case, as the family names do.
     [Theory]
-    [InlineData("gui", false)]
-    [InlineData("gui-semibold", true)]
-    public void The_theme_name_gui_is_the_embedded_font(string name, bool semibold)
+    [InlineData("gui", 18, false)]
+    [InlineData("gui-semibold", 18, true)]
+    [InlineData("GUI", 16, false)]
+    [InlineData("Gui-SemiBold", 15, true)]
+    public void The_theme_name_gui_is_the_embedded_font(string name, float size, bool semibold)
     {
         using var t = new GuiTesting();
-        t.Gui.Theme = Theme.Parse($"font = {name} 18");
-        AssertResolvesToGui(t, 18, semibold);
+        t.Gui.Theme = Theme.Parse($"font = {name} {size}");
+        AssertResolvesToGui(t, size, semibold);
     }
 
     [Theory]
@@ -60,11 +63,11 @@ public sealed class GuiFontTests
         }
     }
 
-    [Fact]
-    public void The_name_builtin_is_still_ProggyClean()
+    [Theory, InlineData("builtin"), InlineData("BuiltIn")]
+    public void The_name_builtin_is_still_ProggyClean(string name)
     {
         using var t = new GuiTesting();
-        t.Gui.Theme = Theme.Parse("font = builtin 16");
+        t.Gui.Theme = Theme.Parse($"font = {name} 16");
         t.Run(g =>
         {
             int pixels = (int)MathF.Round(16 * g.Scale);
