@@ -60,6 +60,24 @@ Anyone distributing a program built on Bolt with sound ships `soft_oal.dll` (or 
 separate, replaceable file, with the LGPL text and where its source is to be had (OpenAL Soft 1.23.1,
 `github.com/kcat/openal-soft`). This is a note on the reasoning, not legal advice.
 
+## Fonts
+
+Two fonts are embedded in `Bolt.dll` as they were downloaded, unchanged, so every program built on Bolt and every
+exported game carries them.
+
+| Font | Version | Licence | Copyright | Files | What for |
+|---|---|---|---|---|---|
+| Inter, `github.com/rsms/inter` (release v4.1, `Inter-4.1.zip`, `extras/ttf/`) | 4.1 | SIL Open Font License 1.1 | The Inter Project Authors, 2016 | `src/Bolt/Text/Assets/Inter-Regular.ttf`, `Inter-SemiBold.ttf` | the GUI's font (`Font.LoadGui`; the theme font names `gui`, `gui-semibold`, `Inter` and `Inter SemiBold`) |
+| ProggyClean, `github.com/bluescan/proggyfonts` | - | MIT | Tristan Grimmer, 2004, 2005 | `src/Bolt/Text/Assets/ProggyClean.ttf` | the built-in font (`Font.Default`, the theme font name `builtin`) |
+
+The licence texts are beside the files: `src/Bolt/Text/Assets/Inter.LICENSE.txt` (Inter's copyright line and the full
+OFL, as the release ships it) and `src/Bolt/Text/Assets/ProggyClean.LICENSE.txt`. The OFL lets the font be embedded
+in and sold with any software, provided the copyright notice and the licence go with it and the font is not sold by
+itself; it ships unchanged, so no reserved font name is touched. Inter's own name records carry its notice too
+("Copyright 2016 The Inter Project Authors" and the OFL line). Every exported app's `LICENSES.txt` has both fonts'
+notices and licence texts (made from `src/Bolt.Export/Licences/packages.txt`; tests in `ExportCommandTests` check
+them). This is a note on the reasoning, not legal advice.
+
 ## Ported source code
 
 Two parts of Bolt are ports of someone else's source, not packages.

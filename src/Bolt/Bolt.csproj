@@ -30,6 +30,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Text\Assets\ProggyClean.ttf" LogicalName="Bolt.ProggyClean.ttf" />
+    <!-- The GUI's font, Inter 4.1 (SIL OFL 1.1, Text\Assets\Inter.LICENSE.txt), regular and semi-bold. -->
+    <EmbeddedResource Include="Text\Assets\Inter-Regular.ttf" LogicalName="Bolt.Inter-Regular.ttf" />
+    <EmbeddedResource Include="Text\Assets\Inter-SemiBold.ttf" LogicalName="Bolt.Inter-SemiBold.ttf" />
   </ItemGroup>
 
 </Project>

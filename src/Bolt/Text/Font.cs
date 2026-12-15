@@ -121,10 +121,24 @@ public sealed class Font : GraphicsResource
         return Bake(BuiltInFontData(), Sizing.Pixels(size, false), "ProggyClean", isDefault: false);
     }
 
-    private static byte[] BuiltInFontData()
+    /// <summary>The GUI's font, Inter (regular, or semi-bold with <paramref name="semibold"/>), embedded in Bolt, at a
+    /// pixel height of a line as <see cref="Load"/> sizes a file. Themes name it <c>gui</c> and <c>gui-semibold</c>.
+    /// Inter is under the SIL Open Font License 1.1; every exported app's <c>LICENSES.txt</c> carries its notice. The
+    /// caller owns it.</summary>
+    public static Font LoadGui(float size, bool semibold = false)
     {
-        using var stream = typeof(Font).Assembly.GetManifestResourceStream("Bolt.ProggyClean.ttf")
-            ?? throw new InvalidOperationException("The built-in font is missing from the Bolt assembly.");
+        CheckPixels(size, nameof(size), "font size");
+        return semibold
+            ? Bake(EmbeddedFontData("Bolt.Inter-SemiBold.ttf"), Sizing.Pixels(size, false), "Inter SemiBold", isDefault: false)
+            : Bake(EmbeddedFontData("Bolt.Inter-Regular.ttf"), Sizing.Pixels(size, false), "Inter", isDefault: false);
+    }
+
+    private static byte[] BuiltInFontData() => EmbeddedFontData("Bolt.ProggyClean.ttf");
+
+    private static byte[] EmbeddedFontData(string resource)
+    {
+        using var stream = typeof(Font).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"The font {resource} is missing from the Bolt assembly.");
         var data = new byte[stream.Length];
         stream.ReadExactly(data);
         return data;

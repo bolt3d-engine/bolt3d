@@ -25,6 +25,12 @@ public static class ThemeValues
     /// <summary>The font name that means Bolt's built-in font.</summary>
     public const string BuiltinFont = "builtin";
 
+    /// <summary>The font name that means the GUI's embedded font, Inter, regular.</summary>
+    public const string GuiFont = "gui";
+
+    /// <summary>The font name that means the GUI's embedded font, Inter, semi-bold.</summary>
+    public const string GuiSemiboldFont = "gui-semibold";
+
     internal enum Kind { Color, Number, Font, Image, Sound, Scale }
 
     internal static Kind KindOf(string property) => property switch
