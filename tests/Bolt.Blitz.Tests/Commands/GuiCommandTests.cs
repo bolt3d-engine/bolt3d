@@ -68,28 +68,28 @@ public sealed class GuiCommandTests
         for (int i = 0; i < 10; i++)
             GuiCommands.GuiTheme(rt, "t.txt");
         Assert.Equal(1, state.ThemeFileReads);
-        Assert.Equal("#ff0000", state.Theme["button.color"]);
-        var theme = state.Theme;
+        Assert.Equal("#ff0000", state.ThemeOf(rt)["button.color"]);
+        var theme = state.ThemeOf(rt);
         GuiCommands.GuiTheme(rt, "t.txt");
-        Assert.Same(theme, state.Theme);   // the same theme object: the GUI's lookups stay cached
+        Assert.Same(theme, state.ThemeOf(rt));   // the same theme object: the GUI's lookups stay cached
 
         File.WriteAllText(file, "button.color = #00ff00\n");
         File.SetLastWriteTimeUtc(file, File.GetLastWriteTimeUtc(file).AddMinutes(1));
         for (int i = 0; i < 10; i++)
             GuiCommands.GuiTheme(rt, "t.txt");
         Assert.Equal(2, state.ThemeFileReads);
-        Assert.Equal("#00ff00", state.Theme["button.color"]);
+        Assert.Equal("#00ff00", state.ThemeOf(rt)["button.color"]);
     }
 
     [Fact] public void GuiTheme_names_the_built_ins_in_any_case()
     {
         using var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions());
         var state = rt.State<GuiState>();
-        Assert.Equal(Theme.Dark["panel.color"], state.Theme["panel.color"]);
+        Assert.Equal(Theme.Dark["panel.color"], state.ThemeOf(rt)["panel.color"]);
         GuiCommands.GuiTheme(rt, "Light");
-        Assert.Equal(Theme.Light["panel.color"], state.Theme["panel.color"]);
+        Assert.Equal(Theme.Light["panel.color"], state.ThemeOf(rt)["panel.color"]);
         GuiCommands.GuiTheme(rt, "DARK");
-        Assert.Equal(Theme.Dark["panel.color"], state.Theme["panel.color"]);
+        Assert.Equal(Theme.Dark["panel.color"], state.ThemeOf(rt)["panel.color"]);
     }
 
     [Fact] public void GuiStyle_changes_one_key_of_the_current_theme_only()
@@ -101,18 +101,31 @@ public sealed class GuiCommandTests
             GuiCommands.GuiTheme(rt, "dark");
             GuiCommands.GuiStyle(rt, "button.color", "#ff0000");
             var state = rt.State<GuiState>();
-            Assert.Equal("#ff0000", state.Theme["button.color"]);
-            Assert.Equal(Theme.Dark["panel.color"], state.Theme["panel.color"]);
+            Assert.Equal("#ff0000", state.ThemeOf(rt)["button.color"]);
+            Assert.Equal(Theme.Dark["panel.color"], state.ThemeOf(rt)["panel.color"]);
             GuiCommands.GuiTheme(rt, "dark");   // a theme set again is the theme as it is, without the styles
-            Assert.Equal(builtin, state.Theme["button.color"]);
+            Assert.Equal(builtin, state.ThemeOf(rt)["button.color"]);
             GuiCommands.GuiStyle(rt, "button.color", "#ff0000");
         }
         Assert.Equal(builtin, Theme.Dark["button.color"]);
         using (var rt = new BlitzRuntime(new TestHost(), new BlitzRunOptions()))
         {
             GuiCommands.GuiTheme(rt, "dark");
-            Assert.Equal(builtin, rt.State<GuiState>().Theme["button.color"]);
+            Assert.Equal(builtin, rt.State<GuiState>().ThemeOf(rt)["button.color"]);
         }
+    }
+
+    /// <summary>A built-in theme's font, image and sound paths are found in the program's folder, not the
+    /// process's.</summary>
+    [Fact] public void Built_in_themes_are_based_in_the_program_s_folder()
+    {
+        using var folder = new TempFolder();
+        using var rt = folder.Runtime();
+        var state = rt.State<GuiState>();
+        var expected = Path.GetFullPath(folder.Path(""));
+        Assert.Equal(expected.TrimEnd(Path.DirectorySeparatorChar), state.ThemeOf(rt).BaseFolder.TrimEnd(Path.DirectorySeparatorChar));
+        GuiCommands.GuiTheme(rt, "light");
+        Assert.Equal(expected.TrimEnd(Path.DirectorySeparatorChar), state.ThemeOf(rt).BaseFolder.TrimEnd(Path.DirectorySeparatorChar));
     }
 
     [Fact] public void GuiStyle_of_a_bad_key_or_value_gives_the_engine_s_message()

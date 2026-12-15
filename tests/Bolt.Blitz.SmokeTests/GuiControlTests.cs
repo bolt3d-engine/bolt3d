@@ -143,8 +143,8 @@ public sealed class GuiControlTests
             frame == 2 ? input with { PadPressed = new HashSet<GamepadButton> { GamepadButton.B } } : input)));
     }
 
-    /// <summary>Space pressed on the window's keyboard with a GUI on screen (no text field focused) is the game's, as
-    /// without the GUI.</summary>
+    /// <summary>Space pressed and "a" typed on the window's keyboard with a GUI on screen (no text field focused) are
+    /// the game's (KeyHit, GetKey), as without the GUI.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -154,11 +154,17 @@ public sealed class GuiControlTests
         var source = Header + $"""
             Cls : {frame} : Flip
             ProbeWindowKey "Space"
+            ProbeWindowChar "a"
             Delay 5
             Cls : {frame} : Flip
             Print KeyHit(57)
+            Repeat
+                k = GetKey()
+                If k Then keys$ = keys$ + k + " "
+            Until k = 0
+            Print keys$
             """;
-        Assert.Equal("1\n", Run(source, null));
+        Assert.Equal("1\n97 \n", Run(source, null));
     }
 
     [Fact] public void GuiImage_and_GuiAnimImage_draw_their_frames()
@@ -195,6 +201,54 @@ public sealed class GuiControlTests
             GraphicsRun.Fails(Header + "GuiLabel \"a\"").BlitzMessage);
     }
 
+    const string RedImage = """
+        img = CreateImage(16, 16)
+        SetBuffer ImageBuffer(img) : ClsColor 255, 0, 0 : Cls
+        SetBuffer BackBuffer() : ClsColor 0, 0, 255 : Cls
+        GuiBegin : GuiEnd : Flip : Cls
+        GuiBegin
+        GuiPanel "p", 0, 0, 400, 300
+        GuiImage img : ProbeGuiRemember : x = ProbeGuiLeft() + 8 : y = ProbeGuiY()
+
+        """;
+
+    /// <summary>Drawing an image and then freeing it in the same frame is valid Blitz: the GUI's frame still draws it, and
+    /// the handle is gone at once.</summary>
+    [Fact] public void An_image_freed_after_GuiImage_is_still_drawn_by_that_frame()
+    {
+        var tail = """
+            FreeImage img
+            GuiEndPanel
+            GuiEnd
+            Print Hex(ReadPixel(x, y) And $FFFFFF)
+            """;
+        Assert.Equal("00FF0000\n", Run(Header + RedImage + tail, null));
+        Assert.Equal("Image does not exist", GraphicsRun.Fails(Header + RedImage + tail + "\nFlip : GuiBegin : GuiImage img",
+            typeof(GuiControlProbe)).BlitzMessage);
+    }
+
+    /// <summary>An image rebuilt (ScaleImage makes new frames and a new texture) after GuiImage: that frame draws it as it
+    /// was, and the next frame draws the new one.</summary>
+    [Fact] public void An_image_rebuilt_after_GuiImage_is_still_drawn_by_that_frame()
+    {
+        var tail = """
+            ScaleImage img, 2, 2
+            GuiEndPanel
+            GuiEnd
+            Print Hex(ReadPixel(x, y) And $FFFFFF)
+            Flip : Cls
+            GuiBegin
+            GuiPanel "p", 0, 0, 400, 300
+            GuiImage img : ProbeGuiRemember
+            Print ImageWidth(img)
+            x = ProbeGuiLeft() + 24 : y = ProbeGuiY()
+            GuiEndPanel
+            GuiEnd
+            Print Hex(ReadPixel(x, y) And $FFFFFF)
+            """;
+        Assert.Equal("00FF0000\n32\n00FF0000\n", Run(Header + RedImage + tail, null));
+    }
+
     [Fact] public void Labels_progress_bars_and_spinners_draw()
     {
         var output = Run(Frames("", "GuiLabel \"Hello\", \"title\" : GuiProgress 0.5 : GuiSpinner : Print \"ok\""), null);
@@ -210,6 +264,34 @@ public sealed class GuiControlTests
             File.WriteAllText(Path.Combine(folder, "t.txt"), "button.sound = click.wav\n");
             File.WriteAllBytes(Path.Combine(folder, "click.wav"), SilentWav());
             var source = Frames("GuiTheme \"t.txt\"", "GuiTheme \"t.txt\" : Print GuiButton(\"Go\") + \" \" + ProbeGuiThemeSounds()");
+            var output = GraphicsRun.RunWith(source, o =>
+            {
+                o.WorkingDirectory = folder;
+                o.Mute = true;
+                o.Commands.Add(typeof(GuiControlProbe));
+            }, ClickOn(2)).Output;
+            Assert.Equal("0 0\n1 1\n0 1\n", output);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>A sound set with GuiStyle on a built-in theme is found in the program's folder, not the process's.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("GuiTheme \"dark\" : ")]
+    public void A_sound_styled_on_a_built_in_theme_is_found_in_the_program_s_folder(string theme)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "bolt-gui-sound-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            Assert.NotEqual(Path.GetFullPath(folder), Path.GetFullPath(Directory.GetCurrentDirectory()));
+            File.WriteAllBytes(Path.Combine(folder, "click.wav"), SilentWav());
+            var source = Frames(theme + "GuiStyle \"button.sound\", \"click.wav\"",
+                "Print GuiButton(\"Go\") + \" \" + ProbeGuiThemeSounds()");
             var output = GraphicsRun.RunWith(source, o =>
             {
                 o.WorkingDirectory = folder;
@@ -286,6 +368,10 @@ public static class GuiControlProbe
 
     /// <summary>The remembered rectangle's centre, y.</summary>
     [BlitzCommand] public static int ProbeGuiY(BlitzRuntime runtime) => (int)(Rect!.Value.Y + Rect.Value.Height / 2);
+
+    /// <summary>A character typed on the window's own keyboard.</summary>
+    [BlitzCommand] public static void ProbeWindowChar(BlitzRuntime runtime, string c) =>
+        ((WindowHost)runtime.Host).OpenWindowForTests!.Keyboard.Type(c[0]);
 
     /// <summary>How many theme sounds the run's GUI played.</summary>
     [BlitzCommand] public static int ProbeGuiThemeSounds(BlitzRuntime runtime) => runtime.State<GuiState>().ThemeSoundsPlayed;

@@ -84,6 +84,14 @@ public sealed class Theme
     /// <summary>A copy of this theme that can be changed on its own.</summary>
     public Theme Clone() => new(new Dictionary<string, string>(values), builtin, BaseFolder);
 
+    /// <summary>A copy of this theme that can be changed on its own, whose <c>font</c>, <c>image</c> and <c>sound</c>
+    /// paths are relative to <paramref name="baseFolder"/> (a program's folder, say, for a built-in theme).</summary>
+    public Theme Clone(string baseFolder)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(baseFolder);
+        return new(new Dictionary<string, string>(values), builtin, Path.GetFullPath(baseFolder));
+    }
+
     /// <summary>A key's value: as set, or else the result of the lookup ("" when nothing gives one). Setting checks
     /// the key and the value and throws <see cref="ArgumentException"/> when either is refused.</summary>
     public string this[string key]

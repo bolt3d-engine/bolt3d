@@ -35,14 +35,18 @@ internal sealed class GuiState : IDisposable
         if (gui != null)
             return gui;
         this.runtime = runtime;
-        gui = new Gui { Theme = Theme, KeysEnabled = keysEnabled };
+        gui = new Gui { Theme = ThemeOf(runtime), KeysEnabled = keysEnabled };
         gui.SoundRequested += PlaySound;
         return gui;
     }
 
     /// <summary>The GUI's theme: the dark built-in until GuiTheme sets one. Always the run's own copy, which GuiStyle may
     /// change.</summary>
-    public Theme Theme => theme ??= Theme.Dark;
+    public Theme ThemeOf(BlitzRuntime runtime) => theme ??= Builtin(runtime, Theme.Dark);
+
+    /// <summary>A run's copy of a built-in theme: its font, image and sound paths are found in the program's current
+    /// folder (as LoadImage finds a file), not the process's.</summary>
+    static Theme Builtin(BlitzRuntime runtime, Theme builtin) => builtin.Clone(FileState.Of(runtime).CurrentDirectory);
 
     /// <summary>How many theme files were read (parsed) in the run.</summary>
     internal int ThemeFileReads { get; private set; }
@@ -61,10 +65,10 @@ internal sealed class GuiState : IDisposable
         switch (name.ToLowerInvariant())
         {
             case "dark":
-                (source, make) = ("dark", () => Theme.Dark);
+                (source, make) = ("dark", () => Builtin(runtime, Theme.Dark));
                 break;
             case "light":
-                (source, make) = ("light", () => Theme.Light);
+                (source, make) = ("light", () => Builtin(runtime, Theme.Light));
                 break;
             default:
                 var path = BlitzPath.ResolveForReading(runtime, name);
@@ -109,11 +113,11 @@ internal sealed class GuiState : IDisposable
     }
 
     /// <summary>GuiStyle: one key of the current theme (the run's own copy), checked by the engine.</summary>
-    public void Style(string key, string value)
+    public void Style(BlitzRuntime runtime, string key, string value)
     {
         try
         {
-            Theme[key] = value;
+            ThemeOf(runtime)[key] = value;
         }
         catch (ArgumentException e)
         {
@@ -209,6 +213,10 @@ internal sealed class GuiState : IDisposable
         catch (InvalidOperationException e)   // a theme image that cannot be loaded names its key and path
         {
             throw new BlitzRuntimeException(e.Message, e);
+        }
+        finally
+        {
+            graphics.ReleaseGuiTextures();   // images freed or rebuilt since GuiImage are disposed now that they are drawn
         }
     }
 

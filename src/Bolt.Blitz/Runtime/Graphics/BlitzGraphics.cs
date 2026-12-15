@@ -197,6 +197,39 @@ public sealed partial class BlitzGraphics : IDisposable
         item.Dispose();
     }
 
+    // Image textures an open GUI frame draws (GuiImage, GuiAnimImage): the GUI draws at GuiEnd, so one freed or replaced
+    // before then is disposed only after GuiEnd.
+    readonly HashSet<Texture> guiTextures = [];
+    readonly List<Texture> retiredGuiTextures = [];
+
+    /// <summary>Keeps <paramref name="texture"/> alive until <see cref="ReleaseGuiTextures"/>: the open GUI frame draws
+    /// it at GuiEnd.</summary>
+    internal void HoldForGui(Texture texture) => guiTextures.Add(texture);
+
+    /// <summary>Disposes an image's texture that is no longer used, or, when the open GUI frame still draws it, keeps it
+    /// until <see cref="ReleaseGuiTextures"/>.</summary>
+    internal void RetireTexture(Texture? texture)
+    {
+        if (texture is null)
+            return;
+        if (guiTextures.Contains(texture))
+            retiredGuiTextures.Add(texture);
+        else
+            texture.Dispose();
+    }
+
+    /// <summary>After GuiEnd (and at the end of the graphics): the GUI frame no longer draws its textures; those freed
+    /// meanwhile are disposed now.</summary>
+    internal void ReleaseGuiTextures()
+    {
+        guiTextures.Clear();
+        if (retiredGuiTextures.Count > 0)
+            host.PrepareToFree();   // the GUI's quads may still be pending
+        foreach (var texture in retiredGuiTextures)
+            texture.Dispose();
+        retiredGuiTextures.Clear();
+    }
+
     void FreeOwned()
     {
         foreach (var handle in owned.ToList())
@@ -230,6 +263,7 @@ public sealed partial class BlitzGraphics : IDisposable
             // The 2D resources are freed even when a hook failed; the hook's exception is raised afterwards.
             host.EndFrame();
             FreeOwned();
+            ReleaseGuiTextures();
             FreeScratch();
             Back?.Dispose();
             Display?.Dispose();

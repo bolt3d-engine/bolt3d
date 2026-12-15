@@ -134,6 +134,7 @@ public static class GuiCommands
         var gui = Frame(runtime);
         var img = ImageCommands.Image(runtime, image, frame);
         var texture = img.Prepare(frame, out int x, out int y);
+        runtime.Graphics.HoldForGui(texture);   // drawn at GuiEnd, even when the image is freed before
         gui.Image(texture, new Rect(x, y, img.Width, img.Height), Class(@class));
     }
 
@@ -144,6 +145,7 @@ public static class GuiCommands
         var gui = Frame(runtime);
         var img = ImageCommands.Image(runtime, image, 0);
         var texture = img.Prepare(0, out _, out _);   // bakes every frame that is not current
+        runtime.Graphics.HoldForGui(texture);   // drawn at GuiEnd, even when the image is freed before
         var frames = new Rect[img.FrameCount];
         for (int i = 0; i < frames.Length; i++)
         {
@@ -183,7 +185,7 @@ public static class GuiCommands
     /// <summary>GuiStyle key$, value$: sets one key of the current theme (<c>GuiStyle "button.color", "#3a7bd5"</c>),
     /// until GuiTheme sets a theme again.</summary>
     [BlitzCommand] public static void GuiStyle(BlitzRuntime runtime, string key, string value) =>
-        runtime.State<GuiState>().Style(key, value);
+        runtime.State<GuiState>().Style(runtime, key, value);
 
     /// <summary>An anchor as Blitz programs write it, in any case: <c>"top-left"</c>, <c>"top"</c>, <c>"top-right"</c>,
     /// <c>"left"</c>, <c>"center"</c>, <c>"right"</c>, <c>"bottom-left"</c>, <c>"bottom"</c> or
