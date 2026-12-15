@@ -502,3 +502,6 @@ samples/blitz/island/source/
 
 # The shark demo's model
 !samples/blitz/**/media/**/*.obj
+
+# The settings a sample saves when it is run from its folder (SetPref writes .prefs next to the program)
+samples/blitz/**/.prefs

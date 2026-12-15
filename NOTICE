@@ -8,6 +8,10 @@ with versions and licences, is in docs/third-party.md. Parts of src/Bolt.Video a
 a port of pl_mpeg (MIT, copyright Dominic Szablewski); the notice is at the head
 of each ported file.
 
+Bolt.dll embeds two fonts, Inter (SIL Open Font License 1.1) and ProggyClean (MIT);
+their licence files, Inter.LICENSE.txt and ProggyClean.LICENSE.txt, are in
+src/Bolt/Text/Assets and in a build's licenses folder.
+
 Parts of src/Bolt and src/Bolt.Blitz are ported to C# from the source of Blitz3D
 (https://github.com/blitz-research/blitz3d), copyright Blitz Research Ltd. They are
 altered versions, not the original software; docs/third-party.md says which parts.

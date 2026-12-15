@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Text;
+using Bolt.Ui;
 
 namespace Bolt.Blitz;
 
@@ -15,6 +17,21 @@ internal sealed class HostInputFeed
     BlitzInput input = new();
     BlitzInput? promptInput;     // while the close prompt is up, key presses go here instead of to the program
     Vector2? lastMouse;          // the engine's mouse position last fed to the input model
+
+    // The GUI's step (GuiInput): the edges of the window's input gathered across window pumps until the GUI takes them.
+    // The window starts a new step at every pump, so most of a frame's edges would be gone by the time GuiBegin reads.
+    static readonly GamepadButton[] padButtons = Enum.GetValues<GamepadButton>().Where(b => b != GamepadButton.Unknown).ToArray();
+    readonly HashSet<Key> guiKeysPressed = [];
+    readonly HashSet<GamepadButton> guiPadPressed = [];
+    // A frame without GuiBegin drops what was gathered at its Flip (GuiFlipped), so a GUI shown again (a pause menu) gets
+    // no stale clicks, keys or typing. The typed text is capped so that it cannot grow without bound.
+    const int GuiTypedMax = 256;
+    readonly StringBuilder guiTyped = new();
+    float guiWheel;
+    bool guiPointerPressed, guiPointerReleased;
+    bool guiTakenSinceFlip;
+    // The injected keys that are down (InjectKey), for the GUI's held keys: the window's keyboard does not know them.
+    readonly HashSet<Key> injectedDown = [];
 
     /// <param name="fit">Where the display is drawn in the window now.</param>
     public HostInputFeed(Func<Window, DisplayFit> fit) => this.fit = fit;
@@ -46,6 +63,9 @@ internal sealed class HostInputFeed
         LastPressed = 0;
         input = new BlitzInput();
         promptInput = null;
+        injectedDown.Clear();
+        ClearGuiStep();
+        guiTakenSinceFlip = false;
     }
 
     /// <summary>The run ended: events no longer reach anything.</summary>
@@ -54,12 +74,31 @@ internal sealed class HostInputFeed
     /// <summary>Listens to a new window's input events.</summary>
     public void Attach(Window window)
     {
-        window.Keyboard.KeyPressed += key => OnKey(BlitzInput.ScancodeOf(key), true);
+        window.Keyboard.KeyPressed += key =>
+        {
+            if (ForGui) guiKeysPressed.Add(key);
+            OnKey(BlitzInput.ScancodeOf(key), true);
+        };
         window.Keyboard.KeyReleased += key => OnKey(BlitzInput.ScancodeOf(key), false);
         window.Keyboard.CharTyped += OnChar;
-        window.Mouse.ButtonPressed += button => { if (!RealMouseIgnored) OnButton(BlitzButton(button), true); };
-        window.Mouse.ButtonReleased += button => { if (!RealMouseIgnored) OnButton(BlitzButton(button), false); };
-        window.Mouse.Scrolled += notches => { if (!RealMouseIgnored) OnWheel(notches); };
+        window.Mouse.ButtonPressed += button =>
+        {
+            if (RealMouseIgnored) return;
+            if (button == MouseButton.Left && ForGui) guiPointerPressed = true;
+            OnButton(BlitzButton(button), true);
+        };
+        window.Mouse.ButtonReleased += button =>
+        {
+            if (RealMouseIgnored) return;
+            if (button == MouseButton.Left && runtime is not null) guiPointerReleased = true;
+            OnButton(BlitzButton(button), false);
+        };
+        window.Mouse.Scrolled += notches =>
+        {
+            if (RealMouseIgnored) return;
+            if (ForGui) guiWheel += notches;
+            OnWheel(notches);
+        };
         lastMouse = null;
     }
 
@@ -69,6 +108,10 @@ internal sealed class HostInputFeed
     {
         input.EndOfEvents();
         promptInput?.EndOfEvents();
+        if (window is { Gamepads: [{ IsConnected: true } pad, ..] } && ForGui)
+            foreach (var button in padButtons)
+                if (pad.WasPressed(button))
+                    guiPadPressed.Add(button);
         if (window is not { } w || RealMouseIgnored)
             return;
         var position = w.Mouse.Position;
@@ -112,10 +155,71 @@ internal sealed class HostInputFeed
         }
     }
 
+    /// <summary>An injected key (the test hooks, <c>bolt run --input</c>): what <see cref="OnKey"/> does for the program,
+    /// and what the window keyboard's events do for the GUI: a press joins the GUI's step, a non-zero
+    /// <paramref name="ascii"/> is typed, and the key counts as held (<see cref="InjectedKeysDown"/>) until it goes up.</summary>
+    public void OnInjectedKey(int scancode, bool down, int ascii = -1)
+    {
+        var key = BlitzInput.KeyOf(scancode);
+        if (key != Key.Unknown)
+        {
+            if (!down)
+                injectedDown.Remove(key);
+            else if (runtime is not null)
+            {
+                injectedDown.Add(key);
+                if (ForGui) guiKeysPressed.Add(key);
+            }
+        }
+        if (down && ascii > 0 && ForGui && guiTyped.Length < GuiTypedMax)
+            guiTyped.Append((char)ascii);
+        OnKey(scancode, down, ascii);
+    }
+
+    /// <summary>The injected keys that are down, which the GUI counts as held with the window's own.</summary>
+    public IReadOnlySet<Key> InjectedKeysDown => injectedDown;
+
     void OnChar(char c)
     {
+        if (ForGui && guiTyped.Length < GuiTypedMax)
+            guiTyped.Append(c);
         if (runtime is not null)
             (promptInput ?? input).Typed(c);
+    }
+
+    /// <summary>Whether a press reaches the GUI's step: while a program runs and the close prompt is not up (releases
+    /// always count, as for the program).</summary>
+    bool ForGui => runtime is not null && promptInput is null;
+
+    /// <summary>Hands over the GUI's step: the window's key and gamepad presses, typed characters, wheel and left button
+    /// edges since the last call (the real mouse's only while it is not ignored), and starts a new one.</summary>
+    public (IReadOnlySet<Key> KeysPressed, IReadOnlySet<GamepadButton> PadPressed, string Typed, float Wheel,
+        bool PointerPressed, bool PointerReleased) TakeGuiStep()
+    {
+        var step = (new HashSet<Key>(guiKeysPressed), new HashSet<GamepadButton>(guiPadPressed), guiTyped.ToString(),
+            guiWheel, guiPointerPressed, guiPointerReleased);
+        ClearGuiStep();
+        guiTakenSinceFlip = true;
+        return step;
+    }
+
+    // Drops what the GUI's step gathered, without handing it over.
+    void ClearGuiStep()
+    {
+        guiKeysPressed.Clear();
+        guiPadPressed.Clear();
+        guiTyped.Clear();
+        guiWheel = 0;
+        guiPointerPressed = guiPointerReleased = false;
+    }
+
+    /// <summary>At the start of Flip: when the GUI took no step since the last Flip (a frame without GuiBegin), what was
+    /// gathered is dropped; input arriving from here on goes to the next GuiBegin.</summary>
+    public void GuiFlipped()
+    {
+        if (!guiTakenSinceFlip)
+            ClearGuiStep();
+        guiTakenSinceFlip = false;
     }
 
     public void OnButton(int button, bool down)
@@ -154,10 +258,12 @@ internal sealed class HostInputFeed
         lastMouse = window.Mouse.Position;   // the real pointer counts again only once it moves
     }
 
-    /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
+    /// <summary>The wheel turns by whole notches (positive away from the user), for the program and the GUI.</summary>
     public void InjectWheel(int notches)
     {
-        if (runtime is not null && promptInput is null)
-            input.Wheel(notches * 120);
+        if (!ForGui)
+            return;
+        input.Wheel(notches * 120);
+        guiWheel += notches;
     }
 }

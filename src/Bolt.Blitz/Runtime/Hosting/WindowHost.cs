@@ -88,7 +88,7 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         runtime = run;
-        closed = failed = closeInjected = forceClose = switchScreen = false;
+        closed = failed = closeInjected = forceClose = switchScreen = guiPointerDown = false;
         error = null;
         EndedByEnd = null;
         feed.StartRun(run);
@@ -535,6 +535,8 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
 
     // ----- IDisplayHost -----
 
+    void IDisplayHost.FlipStarting() => feed.GuiFlipped();
+
     void IDisplayHost.RunStarting(BlitzRuntime run) => RunStarting(run);
     void IDisplayHost.RunFinishing(bool runFailed, BlitzRuntimeException? runError) => RunFinishing(runFailed, runError);
     void IDisplayHost.OpenWindow(int width, int height, int mode) => OpenWindow(width, height, mode);
@@ -644,6 +646,49 @@ public sealed partial class WindowHost : IBlitzHost, IDisplayHost, IDisposable
     public int MouseXSpeed() { PumpForInput(); return input.MouseXSpeed(); }
     public int MouseYSpeed() { PumpForInput(); return input.MouseYSpeed(); }
     public int MouseZSpeed() { PumpForInput(); return input.MouseZSpeed(); }
+
+    /// <summary>The GUI's input for this frame, read from the window without consuming anything (the program's keys,
+    /// characters and clicks stay where they were), with the pointer where MouseX and MouseY put it, in program pixels.
+    /// What is held (keys, the left button) is read now, injected keys (<see cref="InjectKey"/>) included; what happens
+    /// once (presses, releases, typed characters, the wheel, gamepad presses) is everything since the last call, gathered
+    /// across the window's pumps (<see cref="HostInputFeed.TakeGuiStep"/>): the window starts a new input step at each
+    /// pump, and a frame has many. Injected keys, characters and wheel notches count as the window's. While the real
+    /// mouse is ignored (<see cref="IgnoreRealMouse"/>), the left button is the injected one and the wheel turns only by
+    /// injected notches. <see cref="GuiInputForTests"/>, when set, has the last word.</summary>
+    public Bolt.Ui.GuiInput ReadGuiInput()
+    {
+        PumpForInput();
+        var step = feed.TakeGuiStep();
+        var fromWindow = Bolt.Ui.GuiInput.From(Window);
+        var held = fromWindow.KeysDown;
+        if (feed.InjectedKeysDown.Count > 0)
+            held = (held ?? new HashSet<Key>()).Union(feed.InjectedKeysDown).ToHashSet();
+        var read = fromWindow with
+        {
+            KeysDown = held,
+            Pointer = new System.Numerics.Vector2(input.MouseX, input.MouseY),
+            PointerPressed = step.PointerPressed,
+            PointerReleased = step.PointerReleased,
+            Wheel = step.Wheel,
+            Typed = step.Typed,
+            KeysPressed = step.KeysPressed,
+            PadPressed = step.PadPressed,
+        };
+        if (feed.RealMouseIgnored)
+        {
+            var down = input.IsButtonDown(1);
+            read = read with
+            {
+                PointerDown = down,
+                PointerPressed = down && !guiPointerDown,
+                PointerReleased = !down && guiPointerDown,
+            };
+            guiPointerDown = down;
+        }
+        return GuiInputForTests is { } script ? script(read) : read;
+    }
+
+    bool guiPointerDown;   // the injected left button at the last ReadGuiInput, while the real mouse is ignored
 
     /// <summary>MoveMouse: the position the program reads, and the pointer moved there on screen.</summary>
     public void MoveMouse(int x, int y)

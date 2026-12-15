@@ -170,6 +170,23 @@ internal sealed class BlitzInput
     /// <summary>The DirectInput scancode of an engine key, or 0 for a key Blitz has none for.</summary>
     public static int ScancodeOf(Key key) => (uint)key < (uint)KeyScancodes.Length ? KeyScancodes[(int)key] : 0;
 
+    /// <summary>The engine key of a DirectInput scancode (the reverse of <see cref="ScancodeOf"/>), or
+    /// <see cref="Key.Unknown"/> for a scancode no engine key has.</summary>
+    public static Key KeyOf(int scancode) =>
+        (uint)scancode < (uint)ScancodeKeys.Length ? ScancodeKeys[scancode] : Key.Unknown;
+
+    static readonly Key[] ScancodeKeys = BuildScancodeKeys();
+
+    static Key[] BuildScancodeKeys()
+    {
+        var keys = new Key[256];
+        Array.Fill(keys, Key.Unknown);
+        for (var k = KeyScancodes.Length - 1; k >= 0; k--)   // backwards: the first key of a shared scancode wins
+            if (KeyScancodes[k] is > 0 and < 256)
+                keys[KeyScancodes[k]] = (Key)k;
+        return keys;
+    }
+
     /// <summary>The key that types <paramref name="c"/> on the US layout, and whether Shift is needed; 0 when none does.</summary>
     internal static (int Scancode, bool Shift) ScancodeTyping(char c)
     {

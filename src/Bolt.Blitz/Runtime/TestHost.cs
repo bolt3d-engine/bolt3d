@@ -141,6 +141,11 @@ public sealed class TestHost : IBlitzHost
         mouseY = y;
     }
 
+    /// <summary>What <see cref="ReadGuiInput"/> gives: the input the GUI sees at the next GuiBegin.</summary>
+    public Bolt.Ui.GuiInput NextGuiInput { get; set; }
+
+    public Bolt.Ui.GuiInput ReadGuiInput() => NextGuiInput;
+
     public void ProgramEnded(bool byEnd)
     {
         Ended = true;

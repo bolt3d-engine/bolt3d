@@ -85,6 +85,16 @@ public class BlitzInputTests
     [InlineData(Key.F20, 0)]
     public void Each_key_has_its_scancode(Key key, int scancode) => Assert.Equal(scancode, BlitzInput.ScancodeOf(key));
 
+    [Theory]
+    [InlineData(1, Key.Escape)]
+    [InlineData(28, Key.Enter)]
+    [InlineData(208, Key.Down)]
+    [InlineData(0, Key.Unknown)]
+    [InlineData(84, Key.Unknown)]    // a scancode no engine key has
+    [InlineData(300, Key.Unknown)]
+    [InlineData(-1, Key.Unknown)]
+    public void KeyOf_is_the_reverse_of_ScancodeOf(int scancode, Key key) => Assert.Equal(key, BlitzInput.KeyOf(scancode));
+
     [Fact]
     public void Every_letter_and_digit_has_a_distinct_scancode()
     {

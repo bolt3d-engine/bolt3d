@@ -8,9 +8,10 @@ public sealed partial class WindowHost
     internal HostScript Script { get; } = new();
 
     /// <summary>A key with this DirectInput scancode goes down or up, as if pressed on the keyboard; a non-zero
-    /// <paramref name="ascii"/> is the character it typed (else the US layout gives it).</summary>
+    /// <paramref name="ascii"/> is the character it typed (else the US layout gives it). The GUI sees it too: the press,
+    /// the character when one is given, and the key as held until it goes up.</summary>
     internal void InjectKey(int scancode, bool down, int ascii = 0) =>
-        feed.OnKey(scancode is >= 1 and <= 255 ? scancode : 0, down, ascii > 0 ? ascii : -1);
+        feed.OnInjectedKey(scancode is >= 1 and <= 255 ? scancode : 0, down, ascii > 0 ? ascii : -1);
 
     /// <summary>Blitz mouse button 1, 2 or 3 goes down or up.</summary>
     internal void InjectMouseButton(int button, bool down) => feed.OnButton(button is >= 1 and <= 3 ? button : 0, down);
@@ -27,6 +28,11 @@ public sealed partial class WindowHost
         get => feed.RealMouseIgnored;
         set => feed.RealMouseIgnored = value;
     }
+
+    /// <summary>When set, what the GUI reads at each GuiBegin: given the input <see cref="ReadGuiInput"/> read (the pointer
+    /// in program pixels), it returns the input the GUI gets, so a test can script the pointer, keys, typing or the
+    /// gamepad.</summary>
+    internal Func<Bolt.Ui.GuiInput, Bolt.Ui.GuiInput>? GuiInputForTests { get; set; }
 
     /// <summary>The wheel turns by whole notches (positive away from the user).</summary>
     internal void InjectWheel(int notches) => feed.InjectWheel(notches);

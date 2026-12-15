@@ -8,8 +8,8 @@ where the full documentation is. If you are changing the engine itself (`src/`, 
 ## What Bolt is
 
 Bolt runs Blitz3D programs on .NET 10: the whole Blitz BASIC language, Blitz3D's 2D and 3D command sets, sound
-(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **146
-commands of Bolt's own**: 3D and 2D physics, render-to-texture, mirrors and water, shadows, camera effects (glow, blur,
+(WAV, MP3, OGG), models (`.x`, `.3ds`, `.b3d`, `.md2`, `.obj`, `.gltf`/`.glb`), Quake 3 BSP levels, plus **173
+commands of Bolt's own**: 3D and 2D physics, a GUI for menus and HUDs, render-to-texture, mirrors and water, shadows, camera effects (glow, blur,
 depth of field, god rays, your own GLSL), sound effects (muffling, reverb), normal/specular maps, instancing, swaying plants. Programs using Bolt's own
 commands do not run on real Blitz3D, which is fine for new work.
 
@@ -182,6 +182,9 @@ played. `ChannelLowPass`/`ChannelHighPass` muffle or thin a channel, `WorldRever
   program work on macOS and Linux. Save data with `WriteFile`/`ReadFile` in the program's folder.
 - Settings (volume, controls, best score) need no file code: `SetPref "volume", 0.8` saves, `Pref$`, `PrefInt` and
   `PrefFloat` read back, also in the next run (the file `.prefs`, written on `Flip` and when the program ends).
+- Menus, options screens and HUDs: the `Gui…` commands (`GuiBegin`, `GuiPanel`, `GuiButton`, … `GuiEnd` before `Flip`,
+  every frame), with `SetPref`/`Pref$` for the settings; `bolt run --input` drives the GUI (`key` lines navigate and
+  press, `type` lines type into a focused field). `bolt help menus-and-settings` is the guide.
 - `IsWindows()`, `IsLinux()`, `IsMacOS()` tell the program where it runs.
 
 ## Structure of a finished small game

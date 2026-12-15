@@ -261,6 +261,41 @@ public class ExportCommandTests
     }
 
     [Fact]
+    public void LICENSES_names_the_GUI_font_and_its_licence()
+    {
+        var licences = ExportedLicences();
+        Assert.Contains("Inter", licences);
+        Assert.Contains("Copyright (c) 2016 The Inter Project Authors", licences);
+        Assert.Contains("SIL Open Font License", licences);
+        Assert.Contains("SIL OPEN FONT LICENSE Version 1.1", licences);
+    }
+
+    [Fact]
+    public void LICENSES_names_ProggyClean()
+    {
+        var licences = ExportedLicences();
+        Assert.Contains("ProggyClean", licences);
+        Assert.Contains("Copyright (c) 2004, 2005 Tristan Grimmer", licences);
+    }
+
+    // The LICENSES.txt of a game's exported project, as the packager sees it.
+    static string ExportedLicences()
+    {
+        string? licences = null;
+        using var run = new ExportRun
+        {
+            Packager = new FakePackager((project, _) =>
+            {
+                licences = File.ReadAllText(Path.Combine(project.Folder, ExportProject.LicensesFileName));
+                return project.Folder;
+            }),
+        }.WithPackages();
+        using var folder = new TempFolder();
+        Assert.Equal(0, run.Run(Game(folder), "--dotnet-inside", "--out", Path.Combine(folder.Path, "dist")));
+        return licences!;
+    }
+
+    [Fact]
     public void Keep_code_keeps_the_project_in_the_result_folder_even_when_packaging_fails()
     {
         using var run = new ExportRun { Packager = new FakePackager((_, _) => throw new ExportException("no packager")) }.WithPackages();

@@ -15,6 +15,12 @@ public sealed class Keyboard
     // Highest Key value is 348; leave headroom.
     internal ButtonState State { get; } = new(512);
 
+    private readonly System.Text.StringBuilder _typed = new();
+
+    /// <summary>The characters typed this step, as <see cref="CharTyped"/> reported them; cleared when the next step
+    /// starts, like the pressed flags.</summary>
+    internal string TypedThisStep => _typed.ToString();
+
     /// <summary>Where a handler's exception waits for the window to rethrow it.</summary>
     internal DeferredErrors Errors { get; set; } = new();
 
@@ -50,5 +56,16 @@ public sealed class Keyboard
         Errors.Raise(KeyReleased, key);
     }
 
-    internal void Type(char c) => Errors.Raise(CharTyped, c);
+    internal void Type(char c)
+    {
+        _typed.Append(c);
+        Errors.Raise(CharTyped, c);
+    }
+
+    /// <summary>Starts a new step: clears the pressed and released flags and the characters typed.</summary>
+    internal void Advance()
+    {
+        State.Advance();
+        _typed.Clear();
+    }
 }
