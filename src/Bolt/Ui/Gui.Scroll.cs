@@ -46,6 +46,8 @@ public sealed partial class Gui
         string key = IdOf("##scroll:" + id);
         var state = StateOf<ScrollState>(key);
         var region = new Rect(x, y, width, height);
+        if (region.Contains(Pointer) && InOpenRegions() && OnTop())
+            pointerOver = true;
         float max = MathF.Max(0, state.Content - height);
         state.Offset = Math.Clamp(state.Offset, 0, max);
         float contentWidth = width;
@@ -88,7 +90,7 @@ public sealed partial class Gui
         float max = MathF.Max(0, state.Content - region.Height);
         // The innermost region under the pointer that can scroll takes the wheel; it closes first.
         if (input.Wheel != 0 && float.IsFinite(input.Wheel) && max > 0 && wheelFrame != frameCount
-            && region.Contains(Pointer) && InScrollRegions() && OnTop())
+            && region.Contains(Pointer) && InOpenRegions() && OnTop())
         {
             wheelFrame = frameCount;
             state.Offset -= input.Wheel * WheelStep;
@@ -97,12 +99,13 @@ public sealed partial class Gui
         LastRect = Top.Place(new Vector2(region.Width, region.Height));
     }
 
-    /// <summary>True when the pointer is inside every scroll region open now.</summary>
-    bool InScrollRegions()
+    /// <summary>True when the pointer is inside every panel and scroll region open now, so a control clipped out of
+    /// one of them takes nothing.</summary>
+    bool InOpenRegions()
     {
         var pointer = Pointer;
         foreach (var block in open)
-            if (block.IsScroll && !block.Panel.Contains(pointer))
+            if ((block.IsPanel || block.IsScroll) && !block.Panel.Contains(pointer))
                 return false;
         return true;
     }

@@ -35,6 +35,8 @@ public sealed partial class Gui
     int cachedVersion;
     string? pressedId;
     bool pressedSeen;
+    // True when the pointer is over a control or a scroll region this frame.
+    bool pointerOver;
     Frame? frame;
     GuiInput input;
     int frameCount;
@@ -62,8 +64,8 @@ public sealed partial class Gui
     /// <summary>The rectangle of the last control or block, in GUI units.</summary>
     public Rect LastRect { get; private set; }
 
-    /// <summary>True when, at the last <see cref="End"/>, the pointer was over a panel or a press that started on a
-    /// control was held: the game should not take the mouse.</summary>
+    /// <summary>True when, at the last <see cref="End"/>, the pointer was over a panel, a control or a scroll region,
+    /// or a press that started on a control was held: the game should not take the mouse.</summary>
     public bool WantsMouse { get; private set; }
 
     /// <summary>True when, at the last <see cref="End"/>, a text field had the keys for typing, or a key or the
@@ -139,6 +141,7 @@ public sealed partial class Gui
         panels.Clear();
         panelIds.Clear();
         pressedSeen = false;
+        pointerOver = false;
         keysSeen = false;
         BeginFocus();
         LastRect = default;
@@ -167,7 +170,7 @@ public sealed partial class Gui
         if (pressedId != null && (!pressedSeen || !input.PointerDown))
             pressedId = null;
         var pointer = Pointer;
-        WantsMouse = pressedId != null || panels.Exists(p => p.Contains(pointer));
+        WantsMouse = pressedId != null || pointerOver || panels.Exists(p => p.Contains(pointer));
         // The keys are lost when their text field was not drawn this frame.
         if (!keysSeen)
             keysId = null;

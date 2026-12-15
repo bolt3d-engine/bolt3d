@@ -148,4 +148,77 @@ public sealed class GuiButtonTests
             Directory.Delete(folder, true);
         }
     }
+
+    [Fact]
+    public void A_button_clipped_out_of_its_panel_does_not_take_the_pointer()
+    {
+        using var t = new GuiTesting();
+        Rect panel = new(100, 100, 300, 60), last = default;
+        bool clicked = false;
+        void Small(GuiInput input) => t.Run(g =>
+        {
+            using (g.Panel("p", panel.X, panel.Y, panel.Width, panel.Height))
+            {
+                g.Button("One");
+                g.Button("Two");
+                clicked = g.Button("Three");
+                last = g.LastRect;
+            }
+        }, input);
+        Small(GuiTesting.Input());
+        // "Three" is laid out below the panel's bottom edge, so it is clipped away.
+        Assert.True(last.Y > panel.Bottom, $"{last} is not below {panel}");
+        var below = Centre(last);
+        Small(GuiTesting.Input(below, down: true, pressed: true));
+        Small(GuiTesting.Input(below, released: true));
+        Assert.False(clicked);
+        Assert.False(t.Gui.WantsMouse);
+    }
+
+    [Fact]
+    public void A_tap_pressed_and_released_in_one_step_clicks_buttons_and_check_boxes()
+    {
+        using var t = new GuiTesting();
+        bool value = false, changed = false, clicked = false;
+        Rect button = default, box = default;
+        void Frame(GuiInput input) => t.Run(g =>
+        {
+            using (g.Panel("p", 100, 100, 300, 200))
+            {
+                clicked = g.Button("OK");
+                button = g.LastRect;
+                changed = g.CheckBox("Sound", ref value);
+                box = g.LastRect;
+            }
+        }, input);
+        Frame(GuiTesting.Input());
+        Frame(GuiTesting.Input(Centre(button), pressed: true, released: true));
+        Assert.True(clicked);
+        Frame(GuiTesting.Input(Centre(box), pressed: true, released: true));
+        Assert.True(changed);
+        Assert.True(value);
+    }
+
+    [Fact]
+    public void WantsMouse_over_a_root_level_button_or_scroll_region()
+    {
+        using var t = new GuiTesting();
+        Rect button = default, region = default;
+        void Frame(GuiInput input) => t.Run(g =>
+        {
+            g.Button("Root");
+            button = g.LastRect;
+            using (g.Scroll("list", 100))
+                g.Label("Item");
+            region = g.LastRect;
+        }, input);
+        Frame(GuiTesting.Input(new Vector2(1000, 600)));
+        Assert.False(t.Gui.WantsMouse);
+        Frame(GuiTesting.Input(Centre(button)));
+        Assert.True(t.Gui.WantsMouse);
+        // Over the region below its label, where no control is.
+        var empty = new Vector2(region.X + 10, region.Bottom - 5);
+        Frame(GuiTesting.Input(empty));
+        Assert.True(t.Gui.WantsMouse);
+    }
 }

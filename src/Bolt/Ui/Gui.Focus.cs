@@ -22,7 +22,7 @@ public sealed partial class Gui
     bool showRing;
     // True when this frame used a key or gamepad button to move the focus or act on a control.
     bool navigated;
-    // True when a press of the pointer this frame landed on a focusable control.
+    // True when a press of the pointer this frame gave a text field the keys (and so the focus).
     bool focusClaimed;
     // This frame's keys for the focused control: Enter or gamepad A, Space, and the step of Left/Right.
     bool enterPressed, spacePressed;
@@ -77,7 +77,7 @@ public sealed partial class Gui
     }
 
     // At End: makes a move asked for before any focusable was seen, and drops the focus of a control not drawn this
-    // frame or when a press landed on no focusable.
+    // frame, or when a press of the pointer gave no text field the keys.
     void EndFocus()
     {
         if (input.PointerPressed && !focusClaimed)
@@ -115,16 +115,15 @@ public sealed partial class Gui
         showRing = true;
     }
 
-    /// <summary>Registers a focusable control at a rectangle, in drawing order. A press of the pointer on it gives it
-    /// the focus. Returns true when it has the focus; a control that just got it by a key scrolls into view.</summary>
+    /// <summary>Registers a focusable control at a rectangle, in drawing order. Only keys and the gamepad give it the
+    /// focus: a press of the pointer on it clears the focus (unless it is a text field that took the keys for
+    /// typing), so a clicked button is not pressed again by the player's Space. Returns true when it has the focus; a
+    /// control that just got it by a key scrolls into view.</summary>
     internal bool Focusable(string id, Rect rect, Press press)
     {
         focusables.Add(id);
-        if (press.Held && input.PointerPressed)
-        {
-            focusId = id;
-            focusClaimed = true;
-        }
+        if (input.PointerPressed && (press.Held || press.Clicked) && focusId == id && keysId != id)
+            focusId = null;
         if (focusId != id)
             return false;
         if (scrollToFocus)

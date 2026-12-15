@@ -77,6 +77,19 @@ public sealed class GuiValueTests
     }
 
     [Fact]
+    public void A_tap_pressed_and_released_in_one_step_sets_the_value()
+    {
+        using var t = SliderTesting();
+        float value = 0;
+        RunSlider(t, ref value, 0, 1, GuiTesting.Input(), out var rect);
+        Assert.True(RunSlider(t, ref value, 0, 1, GuiTesting.Input(Centre(rect), pressed: true, released: true),
+            out _));
+        Assert.Equal(0.5f, value, 0.01f);
+        // Released: moving no longer changes it.
+        Assert.False(RunSlider(t, ref value, 0, 1, GuiTesting.Input(new Vector2(5000, 700)), out _));
+    }
+
+    [Fact]
     public void Dragging_off_the_control_keeps_following()
     {
         using var t = SliderTesting();

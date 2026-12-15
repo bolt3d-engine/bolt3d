@@ -7,13 +7,13 @@ public sealed partial class Gui
     /// <summary>The natural width of a slider's track and of a progress bar, in GUI units.</summary>
     const float BarWidth = 200;
 
-    /// <summary>A horizontal slider: the text, then a track after the <c>spacing</c>, filled in the
-    /// <c>fill-color</c> up to the thumb, which is in the <c>text-color</c>. Pressing on the track sets the
-    /// value at the pointer, and dragging follows the pointer while the button stays down, even off the control. While it
-    /// has the focus, Left and Right (or the gamepad's pad) move it by a twentieth of the range. The
-    /// value is kept within <paramref name="min"/> and <paramref name="max"/> (swapped when min is the larger); a value
-    /// outside them is drawn at the nearer end and left as it is until the player moves it. Returns true on a frame the
-    /// value changed.</summary>
+    /// <summary>A horizontal slider: the text, then a track after the <c>spacing</c>, filled in the <c>fill-color</c>
+    /// up to the thumb, which is in the <c>text-color</c>. Pressing (or tapping) on the track sets the value at the
+    /// pointer, and dragging follows the pointer while the button stays down, even off the control. While it has the
+    /// focus, Left and Right (or the gamepad's pad) move it by a twentieth of the range. The value is kept within
+    /// <paramref name="min"/> and <paramref name="max"/> (swapped when min is the larger); a value outside them is
+    /// drawn at the nearer end and left as it is until the player moves it. Returns true on a frame the value
+    /// changed.</summary>
     public bool Slider(string text, ref float value, float min, float max, string? cls = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -36,7 +36,8 @@ public sealed partial class Gui
         float travel = track.Width - thumbWidth;
         var press = Interact(id, track);
         bool changed = false;
-        if (press.Held && input.PointerDown)
+        // Held down on it, or tapped (pressed and released in one step): the value goes to the pointer.
+        if ((press.Held && input.PointerDown) || (press.Clicked && input.PointerPressed))
         {
             float t = travel > 0 ? Math.Clamp((Pointer.X - track.X - thumbWidth / 2) / travel, 0, 1) : 0;
             float next = min + t * (max - min);

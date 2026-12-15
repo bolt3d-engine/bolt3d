@@ -22,11 +22,11 @@ public sealed partial class Gui
     /// <summary>A one-line text field: the text, then after the <c>spacing</c> a box in the <c>color</c> with the
     /// value inside its <c>padding</c>. Clicking it, or Enter or the gamepad's A while it has the focus, gives it the
     /// keys (its border turns the <c>focus-color</c>); clicking elsewhere, Enter, Escape or moving the focus away takes
-    /// them away (Enter and Escape keep the focus on it). While it has the keys, typing inserts at the caret,
-    /// Left, Right, Home and End move it (with Shift they select), Backspace and Delete erase, and Ctrl+A, Ctrl+C and
-    /// Ctrl+V select all, copy and paste (Command on macOS). A line break in the value is shown as a space and kept;
-    /// pasted text keeps only its first line. The text scrolls sideways to keep the caret in view. Returns true on a
-    /// frame the value changed.</summary>
+    /// them away (Enter and Escape keep the focus on it). While it has the keys, typing inserts at the caret, Left,
+    /// Right, Home and End move it (with Shift they select), Backspace and Delete erase, and Ctrl+A, Ctrl+C, Ctrl+X and
+    /// Ctrl+V select all, copy, cut and paste (Command on macOS). A line break in the value is shown as a space and
+    /// kept; pasted text keeps only its first line. The text scrolls sideways to keep the caret in view. Returns true
+    /// on a frame the value changed.</summary>
     public bool TextField(string text, ref string value, string? cls = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -55,9 +55,11 @@ public sealed partial class Gui
         var press = Interact(id, box);
         if (input.PointerPressed)
         {
-            if (press.Held)
+            // A press on the field gives it the keys, and so does a tap (pressed and released in one step).
+            if (press.Held || press.Clicked)
             {
                 TakeKeys(id, state);
+                focusClaimed = true;
                 state.MoveTo(Nearest(offsets, Pointer.X - inner.X + state.Scroll), false);
             }
             else if (keysId == id)
@@ -184,6 +186,12 @@ public sealed partial class Gui
             state.SelectAll(value.Length);
         if (ctrl && pressed.Contains(Key.C) && state.HasSelection)
             input.WriteClipboard?.Invoke(state.Selected(value));
+        // Cut: copied, then erased; with no clipboard to copy to, nothing is erased.
+        if (ctrl && pressed.Contains(Key.X) && state.HasSelection && input.WriteClipboard is { } write)
+        {
+            write(state.Selected(value));
+            state.Erase(ref value, forward: false);
+        }
         if (ctrl && pressed.Contains(Key.V) && input.ReadClipboard?.Invoke() is { } pasted)
             state.Insert(ref value, FirstLine(pasted));
         if (Acts(Key.Left))

@@ -369,6 +369,31 @@ public sealed class GuiFocusTests
     }
 
     [Fact]
+    public void A_clicked_button_does_not_take_the_focus_so_Space_does_not_press_it_again()
+    {
+        using var t = Testing();
+        var m = new Menu();
+        Run(t, m, None);
+        var at = new Vector2(m.RectA.X + m.RectA.Width / 2, m.RectA.Y + m.RectA.Height / 2);
+        Run(t, m, GuiTesting.Input(at, down: true, pressed: true));
+        Run(t, m, GuiTesting.Input(at, released: true));
+        Assert.True(m.A);
+        Assert.Null(t.Gui.FocusedId);
+        Run(t, m, GuiTesting.Input(at, keysPressed: [Key.Space], keysDown: [Key.Space]));
+        Assert.False(m.A);
+        Assert.False(t.Gui.WantsKeys);
+
+        // A click on a control that has the focus from a key clears it too.
+        Run(t, m, Keys(Key.Tab));
+        Assert.Equal("m/A", t.Gui.FocusedId);
+        Run(t, m, GuiTesting.Input(at, down: true, pressed: true));
+        Assert.Null(t.Gui.FocusedId);
+        Run(t, m, GuiTesting.Input(at, released: true));
+        Run(t, m, GuiTesting.Input(at, keysPressed: [Key.Enter], keysDown: [Key.Enter]));
+        Assert.False(m.A);
+    }
+
+    [Fact]
     public void Navigation_keys_with_nothing_focusable_are_left_to_the_game()
     {
         using var t = Testing();

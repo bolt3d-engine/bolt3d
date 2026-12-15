@@ -184,6 +184,40 @@ public sealed class GuiTextFieldTests
     }
 
     [Fact]
+    public void Ctrl_X_cuts_the_selection()
+    {
+        using var t = new GuiTesting();
+        string value = "hello";
+        Focus(t, ref value);
+        string? written = null;
+        // Shift+Left twice selects "lo"; Ctrl+X copies it and erases it.
+        RunField(t, ref value, Keys([Key.Left], [Key.ShiftLeft]), out _);
+        RunField(t, ref value, Keys([Key.Left], [Key.ShiftLeft]), out _);
+        Assert.True(RunField(t, ref value, Keys([Key.X], [Key.ControlLeft]) with { WriteClipboard = s => written = s },
+            out _));
+        Assert.Equal("lo", written);
+        Assert.Equal("hel", value);
+        // With nothing selected it does nothing.
+        written = null;
+        Assert.False(RunField(t, ref value, Keys([Key.X], [Key.ControlLeft]) with { WriteClipboard = s => written = s },
+            out _));
+        Assert.Null(written);
+        Assert.Equal("hel", value);
+    }
+
+    [Fact]
+    public void A_tap_pressed_and_released_in_one_step_gives_the_field_the_keys()
+    {
+        using var t = new GuiTesting();
+        string value = "";
+        RunField(t, ref value, GuiTesting.Input(), out var rect);
+        RunField(t, ref value, GuiTesting.Input(RightEnd(rect), pressed: true, released: true), out _);
+        Assert.True(t.Gui.WantsKeys);
+        Assert.True(RunField(t, ref value, GuiTesting.Input(new Vector2(-10, -10), typed: "ab"), out _));
+        Assert.Equal("ab", value);
+    }
+
+    [Fact]
     public void Pasting_several_lines_keeps_the_first()
     {
         using var t = new GuiTesting();

@@ -78,11 +78,14 @@ public sealed partial class Gui
         ColorOf(control, cls, press.Held && press.Hover ? "pressed-color" : press.Hover ? "hover-color" : "color");
 
     /// <summary>Hover, press and click of a control at a rectangle. A press starts on the control under the pointer
-    /// (and within the scroll regions it is in, so a control scrolled out of sight takes nothing) and is kept while the control is drawn every frame and the pointer stays down; a release over the control is a
-    /// click.</summary>
+    /// (and within the panels and scroll regions it is in, so a control clipped or scrolled out of sight takes
+    /// nothing) and is kept while the control is drawn every frame and the pointer stays down; a release over the
+    /// control is a click. A press and a release in one step (a tap) is a click at once.</summary>
     internal Press Interact(string id, Rect rect)
     {
-        bool over = rect.Contains(Pointer) && InScrollRegions() && OnTop();
+        bool over = rect.Contains(Pointer) && InOpenRegions() && OnTop();
+        if (over)
+            pointerOver = true;
         if (input.PointerPressed && over)
             pressedId = id;
         bool held = pressedId == id;
