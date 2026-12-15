@@ -9,8 +9,7 @@ Const K_ESC = 1, K_ENTER = 28, K_SPACE = 57, K_W = 17, K_A = 30, K_S = 31, K_D =
 Const K_R = 19, K_C = 46, K_LCTRL = 29, K_LSHIFT = 42, K_UP = 200, K_DOWN = 208, K_LEFT = 203, K_RIGHT = 205
 Const K_F1 = 59, K_F2 = 60, K_F3 = 61, K_F4 = 62, K_F5 = 63, K_F9 = 67, K_F12 = 88, K_TAB = 15, K_BACK = 14
 
-; Physics.
-Const GRAVITY# = -20.0
+; Physics (the gravity is a tweak: world/gravity in player.bb).
 Const KILL_Y# = -8.0
 
 ; Accent colour: safety amber.

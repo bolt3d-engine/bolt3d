@@ -20,7 +20,7 @@ Function IntroScreens()
 			t = (MilliSecs() - t0) / 1000.0
 			Local f# = 1
 			If t < 0.7 Then f = t / 0.7
-			If t > dur - 0.7 Then f = Max(0, (dur - t) / 0.7)
+			If t > dur - 0.7 Then f = Clamp((dur - t) / 0.7, 0, 1)
 			gBright = f
 			SetBuffer BackBuffer()
 			ClsColor 0, 0, 0 : Cls
@@ -40,8 +40,7 @@ End Function
 ; The studio mark: two posts and a taut line between them (a tether), with the studio's name.
 Function DrawStudioCard(t#)
 	Local cx = gW / 2, cy = gH / 2 - S(40)
-	Local k# = Min(1, t / 1.2)
-	Local k2# = 1 - (1 - k) * (1 - k)
+	Local k2# = Ease(t / 1.2, "out-quad")
 	Col(ACC_R, ACC_G, ACC_B)
 	Rect cx - S(110), cy - S(60), S(14), S(120), 1
 	Rect cx + S(96), cy - S(60), S(14), S(120), 1

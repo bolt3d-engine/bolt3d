@@ -34,7 +34,7 @@ IntroScreens()
 DrawSplash(0.1, "Building textures")
 MakeTextures()
 DrawSplash(0.4, "Setting up the lab")
-WorldGravity 0, GRAVITY, 0
+ReadTweaks()
 gCam = CreateCamera()
 CameraRange gCam, 0.05, 300
 CameraClsColor gCam, 20, 22, 26

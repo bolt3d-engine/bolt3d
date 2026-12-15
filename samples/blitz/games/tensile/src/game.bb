@@ -4,12 +4,8 @@ Global gHintQuad, gTargetKind
 Const RESULT_MENU = 0, RESULT_DONE = 1, RESULT_RESTART = 2
 
 Function ReadPlayerInput()
-	inMoveX = KeyDown(K_D) - KeyDown(K_A) + KeyDown(K_RIGHT) - KeyDown(K_LEFT)
-	inMoveZ = KeyDown(K_W) - KeyDown(K_S) + KeyDown(K_UP) - KeyDown(K_DOWN)
-	If inMoveX > 1 Then inMoveX = 1
-	If inMoveX < -1 Then inMoveX = -1
-	If inMoveZ > 1 Then inMoveZ = 1
-	If inMoveZ < -1 Then inMoveZ = -1
+	inMoveX = Clamp(KeyDown(K_D) - KeyDown(K_A) + KeyDown(K_RIGHT) - KeyDown(K_LEFT), -1, 1)
+	inMoveZ = Clamp(KeyDown(K_W) - KeyDown(K_S) + KeyDown(K_UP) - KeyDown(K_DOWN), -1, 1)
 	inJumpHeld = KeyDown(K_SPACE)
 	inJump = KeyHit(K_SPACE)
 	inFire = MouseHit(1)
@@ -118,10 +114,10 @@ Function RunLevel(n)
 		EndIf
 
 		; --- draw ---
-		fadeIn = Max(0, fadeIn - dt * 2.5)
+		fadeIn = Approach(fadeIn, 0, dt * 2.5)
 		Local fade# = fadeIn
 		If deathT > 0 Then fade = Min(1, deathT / 0.4)
-		If doneT > 0 Then fade = Min(1, Max(0, (doneT - 0.4) / 0.8))
+		If doneT > 0 Then fade = Clamp((doneT - 0.4) / 0.8, 0, 1)
 		UpdateHudFlash(dt)
 		RenderWorld
 		SetFade(fade)
@@ -180,7 +176,7 @@ End Function
 
 Function UpdateHudFlash(dt#)
 	If gPulseFlash > 0
-		gPulseFlash = Max(0, gPulseFlash - dt * 2)
+		gPulseFlash = Approach(gPulseFlash, 0, dt * 2)
 		ShowEntity gDimQuad
 		EntityColor gDimQuad, ACC_R, ACC_G, ACC_B
 		EntityBlend gDimQuad, 3

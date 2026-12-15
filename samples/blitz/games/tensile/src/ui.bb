@@ -123,7 +123,7 @@ Function SetFade(f#)
 		ShowEntity gFadeQuad
 		EntityAlpha gFadeQuad, Min(f, 1)
 	EndIf
-	gBright = 1 - Min(Max(f, 0), 1)
+	gBright = 1 - Clamp(f, 0, 1)
 End Function
 
 Function ApplyFov()
@@ -206,7 +206,7 @@ End Function
 ; A horizontal bar of 0..1.
 Function Bar(x, y, w, h, f#)
 	Col(70, 74, 82) : Rect x, y, w, h, 1
-	Col(ACC_R, ACC_G, ACC_B) : Rect x, y, w * Min(Max(f, 0), 1), h, 1
+	Col(ACC_R, ACC_G, ACC_B) : Rect x, y, w * Clamp(f, 0, 1), h, 1
 End Function
 
 Global gShotTaken$ = "|"
