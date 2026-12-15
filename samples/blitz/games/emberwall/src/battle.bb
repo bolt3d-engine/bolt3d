@@ -77,7 +77,8 @@ End Function
 
 ; ================================================================ the level's waves
 Function AddGroup(kind, count, start#, interval#)
-	If kind <> EK_BOSS Then count = Int(count * (1 + 0.08 * (curLevel - 1)) + 0.5)
+	; each level sends a few more of every kind than the last
+	If kind <> EK_BOSS Then count = Int(count * (1 + Tweak("level/more-enemies", 0.08, 0, 0.3) * (curLevel - 1)) + 0.5)
 	For i = 0 To count - 1
 		s.SpawnEv = New SpawnEv
 		s\t = start + i * interval + Rnd(-0.2, 0.2) * interval
@@ -212,7 +213,7 @@ Function StartLevel(lvl)
 	Next
 	lastMerlonHp = wallHp
 	SetLevelLook lvl
-	hpMul = 1 + 0.12 * (lvl - 1)
+	hpMul = 1 + Tweak("level/tougher-enemies", 0.12, 0, 0.4) * (lvl - 1)
 	ScheduleLevel lvl
 	BuildDefenders()
 	UpdateGateLook()
@@ -243,7 +244,7 @@ Function SpawnEnemy.Enemy(kind, x#, z#)
 	e\maxHp = ekHp(kind) * hpMul
 	If kind = EK_BOSS Then e\maxHp = ekHp(kind)
 	e\hp = e\maxHp
-	e\speed = ekSpeed(kind) * Rnd(0.9, 1.1)
+	e\speed = ekSpeed(kind) * Tweak("enemy/speed", 1, 0.5, 2) * Rnd(0.9, 1.1)
 	e\tx = x
 	e\wob = Rnd(360)
 	If kind = EK_BOSS

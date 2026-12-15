@@ -654,7 +654,7 @@ End Function
 Global wonBonus = 0
 
 Function FinishLevelWon()
-	wonBonus = 30 + 15 * curLevel
+	wonBonus = TweakInt("level/reward", 30, 0, 200) + TweakInt("level/reward-per-level", 15, 0, 60) * curLevel
 	gold = gold + wonBonus
 	If curLevel >= LEVELS
 		campaignWon = 1
