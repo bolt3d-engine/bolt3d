@@ -53,7 +53,7 @@ $B run mygame/main.bb --headless --mute --fixed-time --frames 600 --shot 60,600 
   set for one run with `--tweak player/jump=9`, or for good in `tweaks.cfg` beside the program. `bolt check --tweaks`
   lists them; `bolt run --json` reports their values and those shown with `Watch`. A few `--fixed-time` runs of a test
   mode with different values compare them exactly. F1 opens a panel in a running window with the same values.
-- **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS and Windows for now; `--dotnet-inside` for
+- **`bolt export main.bb`** makes an app of the game for players without Bolt (macOS, Windows and Linux; `--dotnet-inside` for
   an app with .NET inside). The settings are in `export.json` beside the program; an exported game saves in the
   player's folder, not beside the program. `docs/bolt-cli.md`, "bolt export", and `bolt help export`. In the editor:
   File > Export….

@@ -1,6 +1,6 @@
 # Tutorial 7: your game as an app
 
-This tutorial makes a small game, Star Catch, and turns it into an app that a friend can play without Bolt. The game takes three short steps; the rest is the export. You need a Mac or a Windows computer for the export, for now: the app is for the system you export on.
+This tutorial makes a small game, Star Catch, and turns it into an app that a friend can play without Bolt. The game takes three short steps; the rest is the export. You can export on a Mac, on Windows or on Linux: the app is for the system you export on.
 
 ## Step 1: a basket and a star
 
@@ -62,13 +62,13 @@ With the copy open, choose **File > Export…**. The window shows the program an
 - Type **Star Catch** as the name. The first name comes from the folder, which is not a good name for a game.
 - Leave the version at 1.0.
 - Type `icon.png` as the icon, or press **Choose…** and pick it. It is the picture the app has in Finder and the Dock, or in Explorer and the taskbar.
-- Leave **Native app** chosen. If the window says that the tools for it are not found (Xcode's command line tools on a Mac, Visual Studio's C++ tools on Windows), either install them as the [export guide](../guides/export.md) says and open the window again, or choose **App with .NET inside**.
+- Leave **Native app** chosen. If the window says that the tools for it are not found (Xcode's command line tools on a Mac, Visual Studio's C++ tools on Windows, a C compiler and zlib's development files on Linux), either install them as the [export guide](../guides/export.md) says and open the window again, or choose **App with .NET inside**.
 
 If the button reads **Download**, Bolt needs its export tools first. The window says what it will fetch, a few hundred megabytes, once. Press it and wait; when the download ends, the window opens again with **Export**.
 
 ## Step 6: export and play
 
-Press **Export**. The output pane shows the steps, and after about ten seconds the editor says where the app is: `export/macos-arm64/Star Catch.app` beside your program, or on Windows the folder `export\windows-x64\Star Catch`. Press **Show in Finder** (**Show in Explorer**) and open it: on Windows, open `Star Catch.exe` in that folder. It is your game in a window of its own, with your icon, and Bolt is not needed to play it.
+Press **Export**. The output pane shows the steps, and after about ten seconds the editor says where the app is: `export/macos-arm64/Star Catch.app` beside your program, on Windows the folder `export\windows-x64\Star Catch`, or on Linux the folder `export/linux-x64/Star Catch`. Press **Show in Finder** (**Show in Explorer**) and open it: on Windows, open `Star Catch.exe` in that folder. It is your game in a window of its own, with your icon, and Bolt is not needed to play it.
 
 Look in the program's folder too: there is now an `export.json`, with the name and icon you chose. Exporting again uses it. Its `id` names the folder where the game would keep its saves on a player's computer, so leave it as it is once you have given the game away.
 

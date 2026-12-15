@@ -2,7 +2,7 @@
 
 Exporting turns your program into an app that people can play without Bolt. They open it as they open any other app. [Tutorial 7](../tutorials/07-your-game-as-an-app.md) walks through it once with a small game; this page is the guide to come back to.
 
-Apps are made on a Mac, for Macs, and on Windows, for Windows. Linux comes later: there the export checks your program and packs its files, then says that it cannot make the app yet.
+Apps are made on a Mac, for Macs, on Windows, for Windows, and on Linux, for Linux.
 
 ## How to export
 
@@ -14,7 +14,7 @@ In the editor, open the program and choose **File > Export…**. The window show
 - **Native app** or **App with .NET inside**: the two kinds of app, below.
 - **Files to pack**: how many files go into the app and how big they are. **Show…** lists them.
 
-Press **Export**. What happens is shown in the output pane, and Stop ends it. When it is done, the editor says where the app is and offers to show it in Finder or Explorer. It is in the folder `export` beside your program: `export/macos-arm64/<Name>.app` on a Mac, the folder `export\windows-x64\<Name>` with `<Name>.exe` in it on Windows.
+Press **Export**. What happens is shown in the output pane, and Stop ends it. When it is done, the editor says where the app is and offers to show it in Finder or Explorer. It is in the folder `export` beside your program: `export/macos-arm64/<Name>.app` on a Mac, the folder `export\windows-x64\<Name>` with `<Name>.exe` in it on Windows, and the folder `export/linux-x64/<Name>` on Linux, with the program (the name in lower-case letters, digits and `-`, such as `star-catch`) and a `.desktop` file that starts it.
 
 From a terminal, `bolt export main.bb` does the same, and `bolt export main.bb --dotnet-inside` makes the other kind.
 
@@ -24,10 +24,12 @@ Your program must be saved in a folder of its own first. One of Bolt's own examp
 
 | Kind | Size | What it needs to make |
 | --- | --- | --- |
-| Native app | smaller, starts fastest | Xcode's command line tools on a Mac; Visual Studio's C++ tools on Windows |
+| Native app | smaller, starts fastest | Xcode's command line tools on a Mac; Visual Studio's C++ tools on Windows; a C compiler and zlib's development files on Linux |
 | App with .NET inside | a little larger | nothing more |
 
-Both play the same and need nothing installed on the player's computer. Native is the first choice. If the tools for it are missing, the window says so. On a Mac, install them with `xcode-select --install` in a terminal (the whole of Xcode is not needed). On Windows, install the free Build Tools for Visual Studio from Microsoft's download page and tick "Desktop development with C++" (Visual Studio itself with that workload does as well). Or choose the app with .NET inside.
+Both play the same and need nothing installed on the player's computer. Native is the first choice. If the tools for it are missing, the window says so. On a Mac, install them with `xcode-select --install` in a terminal (the whole of Xcode is not needed). On Windows, install the free Build Tools for Visual Studio from Microsoft's download page and tick "Desktop development with C++" (Visual Studio itself with that workload does as well). On Linux, install `clang` and zlib's development package: `sudo apt install clang zlib1g-dev` on Debian and Ubuntu, `sudo dnf install clang zlib-devel` on Fedora (`gcc` does in place of `clang`). Or choose the app with .NET inside.
+
+A native Linux app runs on the Linux version it was made on and on newer ones. Export the version you give to players on the oldest Linux you want it to run on.
 
 ## What to install
 
@@ -120,6 +122,10 @@ signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "export
 ```
 
 Sign after each export, before zipping: exporting again makes a new `.exe`. SmartScreen may still warn about a new certificate until enough people have run apps signed with it.
+
+### On Linux
+
+Linux apps are not signed. To give one away, pack its folder, for example with `tar -czf "Star Catch.tar.gz" -C export/linux-x64 "Star Catch"`. The player unpacks it and starts the program in the folder, or its `.desktop` file.
 
 ## Licences of media
 

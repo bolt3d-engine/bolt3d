@@ -78,6 +78,36 @@ public class ProjectBuildTests
         Assert.Contains("Bob&apos;s &quot;Big&quot; &lt;Game&gt; &amp;", xml);
     }
 
+    /// <summary>NativeAOT before 10.0.13 jumps to address 0 on macOS when a program that left SA_SIGINFO on SIGUSR1
+    /// starts the app (dotnet/runtime#132900), so a native build on an older SDK takes a newer runtime.</summary>
+    [Theory]
+    [InlineData("true", "10.0.8", "", "10.0.16")]
+    [InlineData("true", "10.0.12", "", "10.0.16")]
+    [InlineData("true", "10.0.13", "", "")]
+    [InlineData("true", "10.0.20", "", "")]
+    [InlineData("false", "10.0.8", "", "")]
+    [InlineData("", "10.0.8", "", "")]
+    [InlineData("true", "10.0.8", "10.0.15", "10.0.15")]
+    public async Task A_native_build_on_an_older_SDK_takes_a_runtime_without_the_macOS_signal_crash(
+        string publishAot, string sdkRuntime, string asked, string expected)
+    {
+        var real = SdkFinder.Find(SdkFinder.Roots(Path.Combine(Path.GetTempPath(), "no-tools"), Environment.GetEnvironmentVariable));
+        Assert.NotNull(real);
+        using var folder = new TempFolder();
+        var project = Path.Combine(folder.Path, ExportProject.ProjectFileName);
+        File.WriteAllText(project, ProjectWriter.ProjectFile(new ExportSettings { Id = "x-1", Name = "X", Version = "1.0" }, AppContext.BaseDirectory));
+
+        var arguments = new List<string> { "msbuild", project, "-nologo", "-getProperty:RuntimeFrameworkVersion",
+            "-p:BundledNETCoreAppPackageVersion=" + sdkRuntime };
+        if (publishAot != "") arguments.Add("-p:PublishAot=" + publishAot);
+        if (asked != "") arguments.Add("-p:RuntimeFrameworkVersion=" + asked);
+        var output = new Lines();
+        var exit = await ToolProcess.RunAsync(real.Dotnet, arguments, folder.Path, new Dictionary<string, string>(), output,
+            default);
+        Assert.True(exit == 0, output.Text);
+        Assert.Equal(expected, output.Text.Trim());
+    }
+
     [Fact]
     public void The_libraries_are_Bolt_Blitz_and_what_it_needs_without_dotnets_own()
     {
@@ -85,5 +115,13 @@ public class ProjectBuildTests
         foreach (var name in new[] { "Bolt", "Bolt.Blitz", "Bolt.Audio", "Bolt.Physics", "Bolt.Video", "Silk.NET.OpenGL", "Aether.Physics2D", "Sprache" })
             Assert.Contains(name, names);
         Assert.DoesNotContain(names, n => n.StartsWith("System", StringComparison.Ordinal) || n.StartsWith("xunit", StringComparison.Ordinal) || n == "Bolt.Export");
+    }
+
+    /// <summary>Keeps every line as it comes, on the calling thread (a <see cref="Progress{T}"/> may deliver later).</summary>
+    sealed class Lines : IProgress<string>
+    {
+        readonly StringBuilder text = new();
+        public string Text { get { lock (text) return text.ToString(); } }
+        public void Report(string value) { lock (text) text.AppendLine(value); }
     }
 }
