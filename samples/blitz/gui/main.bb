@@ -144,16 +144,23 @@ Function ResetOptions()
 End Function
 
 ; The look: a built-in theme, and one accent on top of it. The built-in looks repeat their accent in several keys, so
-; all of them are set together (docs/engine.md, "Changing the accent"). GuiTheme drops what GuiStyle set before.
+; all of them are set together (docs/engine.md, "Changing the accent"). GuiTheme drops what GuiStyle set before. The
+; focus ring must stand out from the panel: light green on the dark theme, dark green on the light one (as the
+; built-in themes do with their blue), and the text field's selection is fainter on the light theme.
 Function ApplyLook()
 	If PrefInt("light") Then GuiTheme "light" Else GuiTheme "dark"
 	If PrefInt("green")
 		GuiStyle "fill-color", "#387d52"
-		GuiStyle "focus-color", "#7fc49a"
 		GuiStyle "button.primary.color", "#387d52"
 		GuiStyle "button.primary.hover-color", "#34734b"
 		GuiStyle "button.primary.pressed-color", "#2f6945"
-		GuiStyle "textfield.fill-color", "#387d5280"
+		If PrefInt("light")
+			GuiStyle "focus-color", "#2f6945"
+			GuiStyle "textfield.fill-color", "#387d5240"
+		Else
+			GuiStyle "focus-color", "#7fc49a"
+			GuiStyle "textfield.fill-color", "#387d5280"
+		EndIf
 	EndIf
 End Function
 

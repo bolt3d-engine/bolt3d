@@ -156,12 +156,13 @@ public sealed class GuiSampleTests : IDisposable
 
     /// <summary>Controller ruling R4: injected keys (InjectKey, which <c>bolt run --input</c> uses) reach the GUI as the
     /// window's keys do: presses, typed characters and held keys. Each key is injected during a frame's GuiBegin, so the
-    /// program and the GUI see it on the next frame. Down and Enter give the name field the keys, "x" is typed into it,
-    /// Escape leaves it (the sample goes on); Down twice and Enter open the options, Down and Left set the volume, Escape
+    /// program and the GUI see it on the next frame. Down and Enter give the name field the keys (the caret at the end),
+    /// "x" is typed into it, then the key 1 with no character given (a <c>key</c> line of <c>--input</c>) types "1"; Escape
+    /// leaves it (the sample goes on); Down twice and Enter open the options, Down and Left set the volume, Escape
     /// goes back; Shift held with Tab moves the focus backwards from none, to Quit, and Enter quits.</summary>
     [Fact] public void Injected_keys_drive_the_menus()
     {
-        const int EscKey = 1, Enter = 28, Down = 208, Left = 203, X = 45, Shift = 42, Tab = 15;
+        const int EscKey = 1, Enter = 28, Down = 208, Left = 203, X = 45, One = 2, Shift = 42, Tab = 15;
         static void Hit(WindowHost host, int scancode, int ascii = 0)
         {
             host.InjectKey(scancode, true, ascii);
@@ -174,6 +175,7 @@ public sealed class GuiSampleTests : IDisposable
                 case 1 or 7 or 8 or 11: Hit(host, Down); break;
                 case 2 or 9: Hit(host, Enter); break;
                 case 3: Hit(host, X, 'x'); break;
+                case 4: Hit(host, One); break;
                 case 5 or 13: Hit(host, EscKey); break;
                 case 12: Hit(host, Left); break;
                 case 15:
@@ -189,7 +191,7 @@ public sealed class GuiSampleTests : IDisposable
         }, windowKeys: true);
         Assert.Equal(17, frames);
         var lines = File.ReadAllLines(Prefs);
-        Assert.Contains("name = xPlayer", lines);   // Enter gives the field the keys with the caret at the start
+        Assert.Contains("name = Playerx1", lines);
         Assert.Contains("volume = 0.95", lines);
     }
 

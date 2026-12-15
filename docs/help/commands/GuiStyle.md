@@ -7,7 +7,7 @@ Changes one setting of the GUI's look, such as the colour of buttons or the size
 
 ## Things to know
 
-- It changes the current theme until the next `GuiTheme`, which starts the look again. So call `GuiTheme` first, then `GuiStyle`.
+- It changes the current theme until the next `GuiTheme`, which starts the look again. So call `GuiTheme` first, then `GuiStyle`. Doing both in every frame is cheap: the same `GuiStyle` calls after the same `GuiTheme` keep the theme as it is.
 - Controls: `button`, `checkbox`, `slider`, `textfield`, `label`, `panel`, `progress`, `spinner`, `scroll`, `image`, `row`, `column`, `grid`. Properties: the colours `color`, `text-color`, `hover-color`, `pressed-color`, `border-color`, `focus-color`, `fill-color` (the accent) and `ground-color`; the sizes `radius`, `border`, `padding` and `spacing`; `font`, `image` and `sound`. Global keys: `scale` and `font`. The [menus and settings guide](../guides/menus-and-settings.md) explains them. The built-in values of every key are listed in Bolt's engine documentation, `docs/engine.md`, under "Themes".
 - The built-in themes repeat their accent colour in several keys, so a new accent sets them all together. The guide shows which.
 - A class is any word: `GuiStyle "button.big.font", "gui-semibold 24"` styles the buttons given `"big"` as their `class$`.

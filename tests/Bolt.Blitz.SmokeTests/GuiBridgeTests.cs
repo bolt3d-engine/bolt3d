@@ -92,7 +92,8 @@ public sealed class GuiBridgeTests
     }
 
     /// <summary>Between GuiBegin and GuiEnd the program draws into an image and waits (a pump point, which presents the
-    /// display drawn so far): GuiEnd still draws the GUI into the back buffer.</summary>
+    /// display drawn so far): GuiEnd still draws the GUI into the back buffer, and the image holds what was drawn into
+    /// it.</summary>
     [Fact] public void Drawing_elsewhere_and_a_present_inside_a_frame_keep_the_GUI_on_the_back_buffer()
     {
         var output = GraphicsRun.Run(Header + """
@@ -112,9 +113,11 @@ public sealed class GuiBridgeTests
             Flip
             Print Hex(ReadPixel(100, 50) And $FFFFFF)
             Print Hex(ReadPixel(400, 200) And $FFFFFF)
+            Print Hex(ReadPixel(16, 16, ImageBuffer(img)) And $FFFFFF)
             """).Output.Split('\n');
         AssertPanelOverBlue(output[0]);
         Assert.Equal("000000FF", output[1]);
+        Assert.Equal("00FF0000", output[2]);
     }
 
     /// <summary>The pointer the GUI sees is where MouseX and MouseY say it is (program pixels).</summary>
@@ -150,9 +153,29 @@ public sealed class GuiBridgeTests
         Assert.Equal("1\n", output);
     }
 
+    /// <summary>GuiWantsMouse (and GuiWantsKeys) answer for the last GuiEnd only while it was in this frame or the last:
+    /// a GUI that reappears answers 0 between its first GuiBegin and GuiEnd, not what it wanted frames ago.</summary>
+    [Fact] public void A_GUI_that_reappears_wants_nothing_until_its_first_GuiEnd()
+    {
+        var output = GraphicsRun.Run(Header + """
+            GuiBegin : GuiPanel "p", 40, 40, 100, 100 : GuiEndPanel : GuiEnd : Flip
+            Print GuiWantsMouse()
+            Flip : Flip
+            Print GuiWantsMouse()
+            GuiBegin
+            Print GuiWantsMouse()
+            GuiPanel "p", 40, 40, 100, 100 : GuiEndPanel
+            GuiEnd
+            Print GuiWantsMouse()
+            """, host => host.GuiInputForTests = input => input with { Pointer = new Vector2(50, 50) }).Output;
+        Assert.Equal("1\n0\n0\n1\n", output);
+    }
+
     /// <summary>The window's input reaches the GUI through its events: a key press, typed characters and a click made
     /// while the program runs, then several pumps (each starts a new window input step, clearing the window's own
-    /// edges) before GuiBegin. The GUI gets them at the next GuiBegin, once.</summary>
+    /// edges) before GuiBegin. The GUI gets them at the next GuiBegin, once. The real mouse counts in this test (and the
+    /// others here that turn IgnoreRealMouse off): the probes press the window's own mouse, which is what the host
+    /// ignores while IgnoreRealMouse is set. A hand on the mouse during the run could change their results.</summary>
     [Fact] public void Presses_and_typing_survive_the_pumps_before_GuiBegin()
     {
         var output = GraphicsRun.Run(Header + """
@@ -187,6 +210,41 @@ public sealed class GuiBridgeTests
             GuiEnd
             """, host => host.IgnoreRealMouse = false, typeof(GuiProbe)).Output;
         Assert.Equal("A:0 typed: pressed:0 down:1\n", output);
+    }
+
+    /// <summary>The host itself drops what it gathered for the GUI at a Flip when no GuiBegin took it since the Flip
+    /// before. Read from the host directly: GuiBegin of a GUI that has just appeared would drop the edges anyway
+    /// (ruling R3), which hides whether the host did.</summary>
+    [Fact] public void The_host_drops_GUI_input_at_a_Flip_without_GuiBegin()
+    {
+        var output = GraphicsRun.Run(Header + """
+            ProbeWindowPress
+            Delay 5
+            Flip
+            Print ProbeHostStep()
+            """, host => host.IgnoreRealMouse = false, typeof(GuiProbe)).Output;
+        Assert.Equal("A:0 esc:0 typed: pressed:0\n", output);
+    }
+
+    /// <summary>An Escape that arrives after the GUI's last GuiEnd (the frame it stops being drawn): the program's KeyHit
+    /// reads it, and GuiWantsKeys gives the GUI's last answer (0: it wanted no keys) in the next frame, so the game
+    /// acts on it; then the GUI is gone and wants nothing. The host kept the Escape across the GUI's last Flip (a GUI
+    /// frame took its step since the Flip before) and drops it at the next one, so a GUI shown again never gets it.</summary>
+    [Fact] public void An_Escape_arriving_as_the_GUI_disappears_is_the_game_s()
+    {
+        var output = GraphicsRun.Run(Header + """
+            GuiBegin : GuiEnd : Flip
+            GuiBegin : GuiEnd
+            ProbeWindowEscape
+            Delay 5
+            Flip
+            Print KeyHit(1)
+            Print GuiWantsKeys()
+            Flip
+            Print GuiWantsKeys()
+            Print ProbeHostStep()
+            """, null, typeof(GuiProbe)).Output;
+        Assert.Equal("1\n0\n0\nA:0 esc:0 typed: pressed:0\n", output);
     }
 
     /// <summary>Input that arrives after a Flip reaches the next GuiBegin of a GUI shown every frame. (Ruling R3: a GUI
@@ -304,6 +362,15 @@ public static class GuiProbe
                $"pressed:{(input.PointerPressed ? 1 : 0)} down:{(input.PointerDown ? 1 : 0)}";
     }
 
+    /// <summary>What the host gathered for the GUI since it was last read (taken, as GuiBegin takes it): A and Escape
+    /// pressed, the typed text, the left button pressed.</summary>
+    [BlitzCommand] public static string ProbeHostStep(BlitzRuntime runtime)
+    {
+        var input = ((WindowHost)runtime.Host).ReadGuiInput();
+        return $"A:{(input.KeysPressed.Contains(Key.A) ? 1 : 0)} esc:{(input.KeysPressed.Contains(Key.Escape) ? 1 : 0)} " +
+               $"typed:{input.Typed} pressed:{(input.PointerPressed ? 1 : 0)}";
+    }
+
     /// <summary>Types the character "x" this many times through the window's own keyboard.</summary>
     [BlitzCommand] public static void ProbeWindowType(BlitzRuntime runtime, int count)
     {
@@ -320,6 +387,8 @@ public static class GuiProbe
     [BlitzCommand] public static void ProbeWindowEscape(BlitzRuntime runtime)
     {
         var window = Window(runtime);
+        // Released first: the window raises no press for a key it has down, and the probe leaves Escape down, so a
+        // second call would press nothing.
         window.Keyboard.Release(Key.Escape);
         window.Keyboard.Press(Key.Escape);
     }

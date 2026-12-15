@@ -23,7 +23,7 @@ public sealed partial class Gui
 
     /// <summary>A one-line text field: the text, then after the <c>spacing</c> a box in the <c>color</c> with the
     /// value inside its <c>padding</c>. Clicking it, or Enter or the gamepad's A while it has the focus, gives it the
-    /// keys (its border turns the <c>focus-color</c>); clicking elsewhere, Enter, Escape or moving the focus away takes
+    /// keys (its border turns the <c>focus-color</c>; by a key, with the caret at the end of the value); clicking elsewhere, Enter, Escape or moving the focus away takes
     /// them away (Enter and Escape keep the focus on it). While it has the keys, typing inserts at the caret, Left,
     /// Right, Home and End move it (with Shift they select), Backspace and Delete erase, and Ctrl+A, Ctrl+C, Ctrl+X and
     /// Ctrl+V select all, copy, cut and paste (Command on macOS). A line break in the value is shown as a space and
@@ -68,10 +68,14 @@ public sealed partial class Gui
                 keysId = null;
         }
         bool hasFocus = Focusable(id, rect, press);
-        // Enter or the gamepad's A on the focused field gives it the keys; that frame's keys are not typed into it.
+        // Enter or the gamepad's A on the focused field gives it the keys, with the caret at the end of the value (as
+        // after a click past the text); that frame's keys are not typed into it.
         bool took = keysId != id && Activated(hasFocus, space: false);
         if (took)
+        {
             TakeKeys(id, state);
+            state.MoveTo(value.Length, false);
+        }
         bool focused = keysId == id;
         if (!focused)
             state.RepeatKey = null;

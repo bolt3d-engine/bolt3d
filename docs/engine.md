@@ -248,9 +248,11 @@ button.sound = click.wav
   As `;` starts a comment, a path in a theme file cannot contain `;`.
 - `theme["button.danger.color"] = "#ff0000"` sets one key from code and checks it (`ArgumentException`); reading a key
   gives its value after the lookup. `Clone()` makes a copy to change on its own. `Clone(baseFolder)` makes one whose
-  `font`, `image` and `sound` paths are found in `baseFolder` (`BaseFolder` gives it): the Blitz commands give the
-  built-in themes the program's folder this way. `Theme.Load` uses the file's folder; the built-in themes and
-  `Theme.Parse` otherwise use the process's current folder, taken when the theme is made.
+  `font`, `image` and `sound` paths are found in `baseFolder` (`BaseFolder` gives it, as a full path; a relative
+  `baseFolder` is taken from the process's current folder at the call): the Blitz commands give the built-in themes
+  the program's folder this way. `Theme.Load` uses the file's folder; the built-in themes and `Theme.Parse` otherwise
+  use the process's current folder. Either way the base folder is fixed when the theme is made: changing the current
+  folder later (`ChangeDir` in Blitz) does not move it.
 
 Changing the accent: the built-ins repeat the accent in several keys, so set these together: `fill-color`,
 `focus-color`, `button.primary.color`, `button.primary.hover-color`, `button.primary.pressed-color`, and
