@@ -50,7 +50,8 @@ public sealed class CargoHillApps : IDisposable
             var (tools, toolsOut, toolsError) = Export([.. kindWords, "--get-tools"]);
             Assert.True(tools == 0, $"bolt export --get-tools: exit {tools}\n{toolsOut}\n{toolsError}");
 
-            var output = Path.Combine(Root, kind == AppKind.Native ? "native" : "dotnet");
+            // A space, an accent and an apostrophe, as in a folder named "Jeux d'été": MSBuild once failed on the apostrophe.
+            var output = Path.Combine(Root, (kind == AppKind.Native ? "native" : "dotnet") + " d'été");
             var clock = Stopwatch.StartNew();
             var (exit, stdout, stderr) = Export([Path.Combine(GameFolder, "main.bb"), "--out", output, .. kindWords]);
             Assert.True(exit == 0, $"bolt export: exit {exit}\n{stdout}\n{stderr}");

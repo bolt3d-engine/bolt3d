@@ -29,6 +29,39 @@ public class TimingTests
     }
 
     [HighResolutionTimerFact]
+    public void A_thread_is_raised_above_normal_while_it_sleeps_on_the_timer_and_put_back_when_it_wakes()
+    {
+        // Read from Windows itself: .NET's Thread.Priority only reports what was set through it.
+        int before = 99, after = 99;
+        uint id = 0;
+        using var asleep = new ManualResetEventSlim();
+        var waiter = new Thread(() =>
+        {
+            id = GetCurrentThreadId();
+            before = GetThreadPriority(GetCurrentThread());
+            asleep.Set();
+            Timing.Wait(TimeSpan.FromMilliseconds(300));
+            after = GetThreadPriority(GetCurrentThread());
+        });
+        waiter.Start();
+        asleep.Wait();
+        Thread.Sleep(100);
+        var handle = OpenThread(0x0800 /* THREAD_QUERY_LIMITED_INFORMATION */, false, id);
+        int during = GetThreadPriority(handle);
+        CloseHandle(handle);
+        waiter.Join();
+        Assert.Equal(0, before);   // THREAD_PRIORITY_NORMAL
+        Assert.Equal(1, during);   // THREAD_PRIORITY_ABOVE_NORMAL
+        Assert.Equal(0, after);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern nint GetCurrentThread();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern int GetThreadPriority(nint thread);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern nint OpenThread(uint access, bool inherit, uint id);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(nint handle);
+
+    [HighResolutionTimerFact]
     public void A_15_ms_wait_is_spent_at_least_90_percent_blocked()
     {
         Timing.ResetWaitAccounting();

@@ -84,9 +84,11 @@ public sealed class WindowsPackager : IAppPackager
         var app = AppPath(project, request);
         AppPublish.RefuseIfNotOurs(app, IsOurs);
 
+        var madeOutput = !Directory.Exists(output);
         Directory.CreateDirectory(output);
         var staging = Path.Combine(output, ".bolt-export-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(staging);
+        var done = false;
         try
         {
             if (OperatingSystem.IsWindows()) File.SetAttributes(staging, File.GetAttributes(staging) | FileAttributes.Hidden);
@@ -119,10 +121,12 @@ public sealed class WindowsPackager : IAppPackager
                 throw new ExportException($"{app} could not be replaced: {e.Message.TrimEnd()} If the game is running, close it and export again.",
                     ExportException.ProgramProblem);
             }
+            done = true;
         }
         finally
         {
             try { Directory.Delete(staging, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (!done) AppPublish.RemoveIfMadeAndEmpty(output, madeOutput);
         }
         return app;
     }
@@ -132,7 +136,7 @@ public sealed class WindowsPackager : IAppPackager
     {
         var arguments = AppPublish.PublishArguments(projectFile, kind, rid, publish, staging);
         arguments.Add("-p:OutputType=WinExe");
-        if (ico is not null) arguments.Add("-p:ApplicationIcon=" + ico);
+        if (ico is not null) arguments.Add("-p:ApplicationIcon=" + AppPublish.MsBuildEscape(ico));
         return arguments;
     }
 

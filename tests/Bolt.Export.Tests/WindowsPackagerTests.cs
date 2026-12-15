@@ -59,6 +59,32 @@ public sealed class WindowsPackagerTests : IDisposable
         Assert.DoesNotContain(inside, a => a.StartsWith("-p:ApplicationIcon", StringComparison.Ordinal));
     }
 
+    [Fact] public void Paths_reach_MSBuild_escaped_so_an_apostrophe_cannot_break_the_publish()
+    {
+        Assert.Equal(@"C:\Jeux d%27été\50%25 off%3B %24x %40y", AppPublish.MsBuildEscape(@"C:\Jeux d'été\50% off; $x @y"));
+        var arguments = WindowsPackager.PublishArguments("Game.csproj", AppKind.DotnetInside, "win-x64", @"C:\Jeux d'été\pub", root, @"C:\O'Brien\icon.ico");
+        Assert.Equal(@"C:\Jeux d%27été\pub", arguments[arguments.IndexOf("-o") + 1]);
+        Assert.Contains(@"-p:ApplicationIcon=C:\O%27Brien\icon.ico", arguments);
+    }
+
+    [Fact] public void A_failed_export_removes_the_system_folder_only_if_it_made_it_and_it_is_empty()
+    {
+        var made = Path.Combine(root, "made");
+        Directory.CreateDirectory(made);
+        AppPublish.RemoveIfMadeAndEmpty(made, made: true);
+        Assert.False(Directory.Exists(made));
+
+        var there = Path.Combine(root, "there");
+        Directory.CreateDirectory(there);
+        AppPublish.RemoveIfMadeAndEmpty(there, made: false);
+        Assert.True(Directory.Exists(there));
+
+        var full = Path.Combine(root, "full");
+        Directory.CreateDirectory(Path.Combine(full, "Old Game"));
+        AppPublish.RemoveIfMadeAndEmpty(full, made: true);
+        Assert.True(Directory.Exists(Path.Combine(full, "Old Game")));
+    }
+
     [Fact] public void The_marker_says_what_made_the_app() =>
         Assert.StartsWith("Made by Bolt3D's export (bolt export): Cargo Hill 1.2, native, win-x64.\r\n",
             WindowsPackager.Marker(Settings, AppKind.Native, "win-x64"));

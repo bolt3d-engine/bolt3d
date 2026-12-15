@@ -49,10 +49,12 @@ public sealed class MacPackager : IAppPackager
         var app = AppPath(project, request);
         RefuseIfNotOurs(app);
 
+        var madeOutput = !Directory.Exists(output);
         Directory.CreateDirectory(output);
         var staging = Path.Combine(output, ".bolt-export-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(staging);
         string? packagesLink = null;
+        var done = false;
         try
         {
             var publish = Path.Combine(staging, "publish");
@@ -72,10 +74,12 @@ public sealed class MacPackager : IAppPackager
 
             RefuseIfNotOurs(app);
             AppPublish.Swap(next, app, staging);
+            done = true;
         }
         finally
         {
             try { Directory.Delete(staging, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (!done) AppPublish.RemoveIfMadeAndEmpty(output, madeOutput);
             if (packagesLink is not null)
                 try { File.Delete(packagesLink); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
