@@ -113,6 +113,14 @@ public sealed class Font : GraphicsResource
         return Bake(BuiltInFontData(), Sizing.Cell(cellHeight, monochrome), "ProggyClean", isDefault: false);
     }
 
+    /// <summary>The built-in font (ProggyClean) at a pixel height of a line, as <see cref="Load"/> sizes a file. The
+    /// caller owns it.</summary>
+    internal static Font LoadBuiltIn(float size)
+    {
+        CheckPixels(size, nameof(size), "font size");
+        return Bake(BuiltInFontData(), Sizing.Pixels(size, false), "ProggyClean", isDefault: false);
+    }
+
     private static byte[] BuiltInFontData()
     {
         using var stream = typeof(Font).Assembly.GetManifestResourceStream("Bolt.ProggyClean.ttf")

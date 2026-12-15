@@ -1,0 +1,203 @@
+using System.Numerics;
+using Bolt.Ui;
+
+namespace Bolt.Tests.Ui;
+
+/// <summary>Scroll regions: a block of a fixed height whose contents scroll.</summary>
+[Collection("GraphicsDevice")]
+public sealed class GuiScrollTests
+{
+    static Color BarColor => Theme.Dark.GetColor("scroll", null, "color");
+
+    static Color ThumbColor => Theme.Dark.GetColor("scroll", null, "hover-color");
+
+    static Vector2 Centre(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+
+    // The bounds of the quads of a colour drawn since a count of quads, or null when there are none.
+    static Rect? BoundsOf(GuiTesting t, int before, Color color)
+    {
+        var quads = t.Fake.Quads().Skip(before).Where(q => q.color == color).ToList();
+        if (quads.Count == 0)
+            return null;
+        float left = quads.Min(q => q.min.X), top = quads.Min(q => q.min.Y);
+        return new Rect(left, top, quads.Max(q => q.max.X) - left, quads.Max(q => q.max.Y) - top);
+    }
+
+    sealed class Seen
+    {
+        public Rect Region;
+        public readonly List<Rect> Labels = [];
+    }
+
+    // One frame of a panel holding a scroll region of a height with a number of labels.
+    static Seen RunList(GuiTesting t, int labels, float height, GuiInput? input = null)
+    {
+        var seen = new Seen();
+        t.Run(g =>
+        {
+            using (g.Panel("p", 100, 100, 400, 500))
+            {
+                using (g.Scroll("list", height))
+                    for (int i = 0; i < labels; i++)
+                    {
+                        g.Label($"Item {i}");
+                        seen.Labels.Add(g.LastRect);
+                    }
+                seen.Region = g.LastRect;
+            }
+        }, input);
+        return seen;
+    }
+
+    static float Offset(Seen seen) => seen.Region.Y - seen.Labels[0].Y;
+
+    static float Content(Seen seen) => seen.Labels[^1].Bottom - seen.Labels[0].Y;
+
+    [Fact]
+    public void Short_content_has_no_bar_and_no_offset()
+    {
+        using var t = new GuiTesting();
+        RunList(t, 2, 100);
+        int before = t.Fake.Quads().Count;
+        var seen = RunList(t, 2, 100);
+        Assert.Equal(new Rect(108, 108, 384, 100), seen.Region);
+        Assert.Equal(seen.Region.Y, seen.Labels[0].Y);
+        Assert.Equal(seen.Region.X, seen.Labels[0].X);
+        Assert.Equal(seen.Region.Width, seen.Labels[0].Width);
+        Assert.Null(BoundsOf(t, before, BarColor));
+        Assert.Null(BoundsOf(t, before, ThumbColor));
+
+        // The wheel over it moves nothing.
+        RunList(t, 2, 100, GuiTesting.Input(Centre(seen.Region), wheel: -3));
+        Assert.Equal(0, Offset(RunList(t, 2, 100)));
+    }
+
+    [Fact]
+    public void The_wheel_scrolls_and_is_clamped()
+    {
+        using var t = new GuiTesting();
+        RunList(t, 20, 100);
+        int before = t.Fake.Quads().Count;
+        var seen = RunList(t, 20, 100);
+        float content = Content(seen);
+        Assert.True(content > 220);
+        Assert.Equal(0, Offset(seen));
+
+        // The bar, 8 wide at the right of the region, and the content narrower by it.
+        var bar = BoundsOf(t, before, BarColor);
+        Assert.NotNull(bar);
+        Assert.Equal(new Rect(seen.Region.Right - 8, seen.Region.Y, 8, 100), bar.Value);
+        Assert.NotNull(BoundsOf(t, before, ThumbColor));
+        Assert.Equal(seen.Region.Width - 8, seen.Labels[0].Width);
+
+        // Not over the region: nothing moves.
+        RunList(t, 20, 100, GuiTesting.Input(new Vector2(10, 10), wheel: -3));
+        Assert.Equal(0, Offset(RunList(t, 20, 100)));
+
+        // Toward the user scrolls down, 40 units a notch.
+        RunList(t, 20, 100, GuiTesting.Input(Centre(seen.Region), wheel: -3));
+        Assert.Equal(120, Offset(RunList(t, 20, 100)), 0.01f);
+
+        RunList(t, 20, 100, GuiTesting.Input(Centre(seen.Region), wheel: -100));
+        Assert.Equal(content - 100, Offset(RunList(t, 20, 100)), 0.01f);
+
+        RunList(t, 20, 100, GuiTesting.Input(Centre(seen.Region), wheel: 1));
+        Assert.Equal(content - 140, Offset(RunList(t, 20, 100)), 0.01f);
+
+        RunList(t, 20, 100, GuiTesting.Input(Centre(seen.Region), wheel: 100));
+        Assert.Equal(0, Offset(RunList(t, 20, 100)));
+    }
+
+    [Fact]
+    public void Dragging_the_thumb_scrolls_proportionally()
+    {
+        using var t = new GuiTesting();
+        RunList(t, 20, 100);
+        int before = t.Fake.Quads().Count;
+        var seen = RunList(t, 20, 100);
+        float content = Content(seen);
+        var thumb = BoundsOf(t, before, ThumbColor)!.Value;
+        Assert.Equal(seen.Region.Y, thumb.Y);
+        Assert.Equal(100 * 100 / content, thumb.Height, 1f);
+
+        var grab = Centre(thumb);
+        RunList(t, 20, 100, GuiTesting.Input(grab, down: true, pressed: true));
+        Assert.Equal(0, Offset(RunList(t, 20, 100, GuiTesting.Input(grab, down: true))));
+
+        // Down by 10 units: the thumb's travel is the region less the thumb, standing for the content less the region.
+        float expected = 10 * (content - 100) / (100 - thumb.Height);
+        var moved = RunList(t, 20, 100, GuiTesting.Input(grab + new Vector2(0, 10), down: true));
+        Assert.Equal(expected, Offset(moved), 1f);
+
+        // Far off the control the drag still follows, clamped.
+        Assert.Equal(content - 100, Offset(RunList(t, 20, 100, GuiTesting.Input(new Vector2(0, 5000), down: true))),
+            0.01f);
+        Assert.Equal(0, Offset(RunList(t, 20, 100, GuiTesting.Input(new Vector2(0, -5000), down: true))));
+
+        // Released: moving no longer scrolls.
+        RunList(t, 20, 100, GuiTesting.Input(new Vector2(0, -5000), released: true));
+        Assert.Equal(0, Offset(RunList(t, 20, 100, GuiTesting.Input(new Vector2(0, 5000)))));
+    }
+
+    [Fact]
+    public void Contents_are_clipped_to_the_region()
+    {
+        using var t = new GuiTesting(1920, 1080);
+        RunList(t, 20, 100);
+        int before = t.Fake.DrawCalls.Count;
+        var seen = RunList(t, 20, 100);
+        Assert.True(seen.Labels[^1].Bottom > seen.Region.Bottom);
+        var calls = t.Fake.DrawCalls.Skip(before).ToList();
+
+        // At 1080 high a GUI unit is 1.5 pixels. The panel is at (100, 100) and 400 by 500; the region is in its
+        // padding of 8.
+        var panel = new Rect(150, 150, 600, 750);
+        var region = new Rect(162, 162, 576, 150);
+        Assert.Equal(new Rect(108, 108, 384, 100), seen.Region);
+        Assert.Contains(calls, c => c.State.Scissor == region);
+        Assert.All(calls, c => Assert.True(c.State.Scissor == region || c.State.Scissor == panel,
+            $"scissor {c.State.Scissor}"));
+
+        // The labels' text is drawn under the region's scissor: no draw under the panel's has the text colour.
+        var textColor = Theme.Dark.GetColor("label", null, "text-color");
+        int quad = t.Fake.Quads().Count - calls.Sum(c => c.IndexCount / 6);
+        var quads = t.Fake.Quads();
+        foreach (var call in calls)
+        {
+            int count = call.IndexCount / 6;
+            if (call.State.Scissor == panel)
+                Assert.DoesNotContain(quads.Skip(quad).Take(count), q => q.color == textColor);
+            quad += count;
+        }
+    }
+
+    [Fact]
+    public void A_control_scrolled_out_of_the_region_does_not_take_the_pointer()
+    {
+        using var t = new GuiTesting();
+        Rect below = default, hidden = default;
+        bool clicked = false;
+        void Frame(GuiInput input) => t.Run(g =>
+        {
+            using (g.Panel("p", 100, 100, 400, 500))
+            {
+                using (g.Scroll("list", 20))
+                {
+                    g.Label("A");
+                    if (g.Button("Hidden"))
+                        clicked = true;
+                    hidden = g.LastRect;
+                }
+                g.Label("After");
+                below = g.LastRect;
+            }
+        }, input);
+        Frame(GuiTesting.Input());
+        Frame(GuiTesting.Input());
+        // The hidden button lies under the label after the region; pressing there does not press it.
+        Assert.True(hidden.Contains(Centre(below)));
+        Frame(GuiTesting.Input(Centre(below), down: true, pressed: true));
+        Frame(GuiTesting.Input(Centre(below), released: true));
+        Assert.False(clicked);
+    }
+}

@@ -233,6 +233,22 @@ public sealed class Window : IDisposable
         _input.SetCursorPosition(position);
     }
 
+    /// <summary>The system clipboard's text, or null when there is none. Setting it replaces the clipboard's
+    /// text.</summary>
+    internal string? Clipboard
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _input.ClipboardText;
+        }
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _input.ClipboardText = value;
+        }
+    }
+
     public string Title
     {
         get

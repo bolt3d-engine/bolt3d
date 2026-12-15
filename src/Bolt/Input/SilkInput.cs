@@ -64,7 +64,7 @@ internal sealed class SilkInput : IDisposable
     /// <summary>Starts a new frame of input: clears pressed/released flags and the wheel.</summary>
     public void Advance()
     {
-        _keyboard.State.Advance();
+        _keyboard.Advance();
         _mouse.Advance();
         foreach (var g in _gamepads) g.Advance();
     }
@@ -81,6 +81,17 @@ internal sealed class SilkInput : IDisposable
         var scale = _pixelScale();
         foreach (var m in _context.Mice) m.Position = position / scale;
         _mouse.SetPosition(position);
+    }
+
+    /// <summary>The system clipboard's text through the first keyboard, or null when there is no keyboard or no
+    /// text.</summary>
+    public string? ClipboardText
+    {
+        get => _context.Keyboards.Count > 0 ? _context.Keyboards[0].ClipboardText : null;
+        set
+        {
+            if (_context.Keyboards.Count > 0) _context.Keyboards[0].ClipboardText = value ?? "";
+        }
     }
 
     /// <summary>Call after the window has processed events: refreshes which gamepad slots are connected.</summary>
