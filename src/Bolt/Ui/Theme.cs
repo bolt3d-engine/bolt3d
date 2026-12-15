@@ -10,8 +10,9 @@ public readonly record struct ImageSpec(string Path, int Border);
 
 /// <summary>
 /// How the GUI looks: a dictionary of <c>control.class.property</c>, <c>control.property</c> and <c>property</c> keys.
-/// A lookup tries those three in turn, then the built-in theme's <c>control.property</c> and <c>property</c>. A theme
-/// file has one <c>key = value</c> per line; <c>;</c> starts a comment.
+/// A lookup tries those three in turn, then the built-in theme's <c>control.class.property</c>,
+/// <c>control.property</c> and <c>property</c>. A theme file has one <c>key = value</c> per line; <c>;</c> starts a
+/// comment.
 /// </summary>
 public sealed class Theme
 {
@@ -123,7 +124,8 @@ public sealed class Theme
     static ArgumentException Refused(string key, string reason) => new($"Theme key \"{key}\": {reason}");
 
     /// <summary>A colour property of a control: <c>color</c>, <c>text-color</c>, <c>hover-color</c>,
-    /// <c>pressed-color</c>, <c>border-color</c> or <c>focus-color</c>. A null or empty class is skipped.</summary>
+    /// <c>pressed-color</c>, <c>border-color</c>, <c>focus-color</c>, <c>fill-color</c> or <c>ground-color</c>. A null
+    /// or empty class is skipped.</summary>
     public Color GetColor(string control, string? cls, string property)
     {
         Expect(property, ThemeValues.Kind.Color);
@@ -176,13 +178,15 @@ public sealed class Theme
             return $"{control}.{property}";
         if (values.ContainsKey(property))
             return property;
+        if (!string.IsNullOrEmpty(cls) && builtin.ContainsKey($"{control}.{cls}.{property}"))
+            return $"{control}.{cls}.{property}";
         if (builtin.ContainsKey($"{control}.{property}") || !builtin.ContainsKey(property))
             return $"{control}.{property}";
         return property;
     }
 
     // The lookup chain: control.class.property, control.property, property, then the built-in theme's
-    // control.property and property.
+    // control.class.property, control.property and property.
     string? Find(string? control, string? cls, string property)
     {
         if (control != null)
@@ -193,6 +197,8 @@ public sealed class Theme
                 return v;
         }
         if (values.TryGetValue(property, out string? g))
+            return g;
+        if (control != null && !string.IsNullOrEmpty(cls) && builtin.TryGetValue($"{control}.{cls}.{property}", out g))
             return g;
         if (control != null && builtin.TryGetValue($"{control}.{property}", out g))
             return g;

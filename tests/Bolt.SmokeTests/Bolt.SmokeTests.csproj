@@ -33,6 +33,9 @@
     <!-- Blender's own glTF exports of the loader tests (tools/BlenderExport/gltf_fixtures.py), drawn by GltfSmokeTests. -->
     <None Include="..\Bolt.Tests\Scene\Loading\Exported\box_f.glb" Link="Scene\Models\box_f.glb" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Bolt.Tests\Scene\Loading\Exported\strip.glb" Link="Scene\Models\strip.glb" CopyToOutputDirectory="PreserveNewest" />
+    <!-- A dark and a bright game picture (two Island stops) behind the GUI gallery of GuiLookTests. -->
+    <None Include="..\Bolt.Blitz.SmokeTests\Island\Baselines\stop-1-cave.png" Link="Gui\Backdrops\stop-1-cave.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Bolt.Blitz.SmokeTests\Island\Baselines\stop-4-forest.png" Link="Gui\Backdrops\stop-4-forest.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

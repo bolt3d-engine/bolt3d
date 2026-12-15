@@ -29,11 +29,13 @@ public sealed partial class Gui
         public float Grab;
     }
 
-    /// <summary>Opens a scroll region: a block as wide as its container and <paramref name="height"/> high. Its
-    /// contents are laid out as a column, moved up by the scroll offset and clipped to the region. When they are taller
-    /// than the region a bar is drawn at the right (in the <c>color</c>, its thumb in the <c>hover-color</c>) and the
-    /// contents are narrower by it. The wheel over the region scrolls it, and so does dragging the thumb. The contents'
-    /// height is measured when the block closes and used from the next frame.</summary>
+    /// <summary>Opens a scroll region: a block as wide as its container and <paramref name="height"/> high. Behind its
+    /// contents it draws a box in the <c>ground-color</c> (with its <c>radius</c>, <c>border</c> and
+    /// <c>border-color</c>; a clear ground draws nothing, its border neither). Its contents are laid out as a column
+    /// inside the <c>padding</c>, moved up by the scroll offset and clipped to the region. When they are taller than
+    /// the region a bar is drawn at the right (in the <c>color</c>, its thumb in the <c>hover-color</c>) and the
+    /// contents are narrower by it. The wheel over the region scrolls it, and so does pressing, dragging or tapping
+    /// the bar. The contents' height is measured when the block closes and used from the next frame.</summary>
     public IDisposable Scroll(string id, float height, string? cls = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
@@ -50,15 +52,21 @@ public sealed partial class Gui
             pointerOver = true;
         float max = MathF.Max(0, state.Content - height);
         state.Offset = Math.Clamp(state.Offset, 0, max);
+        var ground = ColorOf("scroll", cls, "ground-color");
+        if (ground.A > 0)
+            painter.Box(region, ground, ColorOf("scroll", cls, "border-color"), NumberOf("scroll", cls, "radius"),
+                NumberOf("scroll", cls, "border"));
+        float padding = NumberOf("scroll", cls, "padding");
         float contentWidth = width;
         if (max > 0)
         {
-            contentWidth = MathF.Max(0, width - ScrollBarWidth);
+            contentWidth = width - ScrollBarWidth;
             var track = new Rect(region.Right - ScrollBarWidth, y, MathF.Min(ScrollBarWidth, width), height);
             float thumbHeight = MathF.Min(height, MathF.Max(ScrollThumbMin, height * height / state.Content));
             float travel = height - thumbHeight;
             var press = Interact(key, track);
-            if (press.Held && input.PointerDown)
+            // Held down on it, or tapped (pressed and released in one step), as a slider is.
+            if ((press.Held && input.PointerDown) || (press.Clicked && input.PointerPressed))
             {
                 // A press on the thumb keeps the point it took; a press beside it brings the thumb's middle there.
                 float thumbTop = y + state.Offset / max * travel;
@@ -75,7 +83,8 @@ public sealed partial class Gui
                 default, NumberOf("scroll", cls, "radius"), NumberOf("scroll", cls, "border"));
         }
         var block = Rent();
-        block.StartScroll(name, region, contentWidth, NumberOf("scroll", cls, "spacing"), state);
+        block.StartScroll(name, region, padding, MathF.Max(0, contentWidth - 2 * padding),
+            NumberOf("scroll", cls, "spacing"), state);
         painter.PushClip(region);
         return block;
     }
@@ -86,7 +95,9 @@ public sealed partial class Gui
     {
         var state = block.Scroll!;
         var region = block.Panel;
-        state.Content = block.Used().Height;
+        // The content's height counts the padding above and below it; an empty region has none.
+        float used = block.Used().Height;
+        state.Content = used > 0 ? used + 2 * block.Padding : 0;
         float max = MathF.Max(0, state.Content - region.Height);
         // The innermost region under the pointer that can scroll takes the wheel; it closes first.
         if (input.Wheel != 0 && float.IsFinite(input.Wheel) && max > 0 && wheelFrame != frameCount
@@ -111,9 +122,9 @@ public sealed partial class Gui
     }
 
     /// <summary>Scrolls the open scroll regions so that a rectangle laid out in the innermost (in GUI units, as placed
-    /// this frame) is in sight from the next frame: its top when it is above a region or taller than it, else its
-    /// bottom. The innermost region scrolls first; each region around it then shows the part of the rectangle in sight
-    /// in the region inside it. Does nothing outside a scroll region.</summary>
+    /// this frame) is in sight, inside the region's padding, from the next frame: its top when it is above a region or
+    /// taller than it, else its bottom. The innermost region scrolls first; each region around it then shows the part
+    /// of the rectangle in sight in the region inside it. Does nothing outside a scroll region.</summary>
     internal void ScrollIntoView(Rect rect)
     {
         for (int i = open.Count - 1; i >= 0; i--)
@@ -123,10 +134,13 @@ public sealed partial class Gui
             var state = open[i].Scroll!;
             var region = open[i].Panel;
             float before = state.Offset;
-            if (rect.Y < region.Y)
-                state.Offset -= region.Y - rect.Y;
-            else if (rect.Bottom > region.Bottom)
-                state.Offset += MathF.Min(rect.Bottom - region.Bottom, rect.Y - region.Y);
+            // The rectangle is kept inside the region's padding, as its first and last controls are.
+            float pad = MathF.Min(open[i].Padding, region.Height / 2);
+            float inTop = region.Y + pad, inBottom = region.Bottom - pad;
+            if (rect.Y < inTop)
+                state.Offset -= inTop - rect.Y;
+            else if (rect.Bottom > inBottom)
+                state.Offset += MathF.Min(rect.Bottom - inBottom, rect.Y - inTop);
             // Kept within the content as last measured (and again when the region closes).
             state.Offset = Math.Clamp(state.Offset, 0, MathF.Max(0, state.Content - region.Height));
             // Where the rectangle will be next frame, cut to this region, is what the region around it must show.

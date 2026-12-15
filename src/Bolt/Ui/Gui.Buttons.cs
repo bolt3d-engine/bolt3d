@@ -35,7 +35,9 @@ public sealed partial class Gui
     }
 
     /// <summary>A check box: a square as high as the text, then the text after the <c>spacing</c>. A click, or Enter,
-    /// Space or the gamepad's A while it has the focus, turns the value over and returns true on that frame.</summary>
+    /// Space or the gamepad's A while it has the focus, turns the value over and returns true on that frame. Ticked, the
+    /// square (its border too) is drawn in the <c>fill-color</c>; a square skinned with an <c>image</c> keeps its image
+    /// and shows a smaller square in the <c>fill-color</c> inside.</summary>
     public bool CheckBox(string text, ref bool value, string? cls = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -57,16 +59,26 @@ public sealed partial class Gui
             RequestSound("checkbox", cls);
         }
         var box = new Rect(rect.X, rect.Y + (rect.Height - side) / 2, side, side);
-        DrawBox("checkbox", cls, box, FillOf("checkbox", cls, press));
-        var textColor = ColorOf("checkbox", cls, "text-color");
-        if (value)
+        if (value && ImageOf("checkbox", cls) == null)
         {
-            // The mark: a smaller box in the fill colour, from the same box texture so it batches with the rest.
-            float inset = side / 4;
-            painter.Box(new Rect(box.X + inset, box.Y + inset, side - 2 * inset, side - 2 * inset),
-                ColorOf("checkbox", cls, "fill-color"),
-                default, NumberOf("checkbox", cls, "radius"), NumberOf("checkbox", cls, "border"));
+            // Ticked: the whole box, border too, in the fill colour (the accent), from the same box texture so it
+            // batches with the rest.
+            var fill = ColorOf("checkbox", cls, "fill-color");
+            painter.Box(box, fill, fill, NumberOf("checkbox", cls, "radius"), NumberOf("checkbox", cls, "border"));
         }
+        else
+        {
+            DrawBox("checkbox", cls, box, FillOf("checkbox", cls, press));
+            if (value)
+            {
+                // A skinned box keeps its image; the tick is a smaller box in the fill colour inside it.
+                float inset = side / 4;
+                painter.Box(new Rect(box.X + inset, box.Y + inset, side - 2 * inset, side - 2 * inset),
+                    ColorOf("checkbox", cls, "fill-color"),
+                    default, NumberOf("checkbox", cls, "radius"), NumberOf("checkbox", cls, "border"));
+            }
+        }
+        var textColor = ColorOf("checkbox", cls, "text-color");
         painter.Text(font, shown, new Vector2(box.Right + spacing, rect.Y + (rect.Height - size.Y) / 2), textColor);
         DrawRing(focused, "checkbox", cls, rect);
         return clicked;

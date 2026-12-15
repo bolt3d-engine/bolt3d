@@ -21,26 +21,56 @@ public sealed class ThemeTests
     }
 
     [Fact]
+    public void A_built_in_class_key_is_found_after_the_theme_s_own_keys()
+    {
+        var t = Theme.Parse("");
+        var primary = t.GetColor("button", "primary", "color");
+        Assert.NotEqual(t.GetColor("button", null, "color"), primary);
+        Assert.Equal(Theme.Dark.GetColor("button", "primary", "color"), primary);
+        Assert.Equal("button.primary.color", t.KeyOf("button", "primary", "color"));
+        t["color"] = "#123";
+        Assert.Equal(new Color(0x11, 0x22, 0x33), t.GetColor("button", "primary", "color"));
+        Assert.Equal("color", t.KeyOf("button", "primary", "color"));
+    }
+
+    [Fact]
     public void Fill_color_is_a_colour_looked_up_like_the_others()
     {
         var t = Theme.Parse("fill-color = #102030\nslider.fill-color = #405060\n");
         Assert.Equal(new Color(0x40, 0x50, 0x60), t.GetColor("slider", null, "fill-color"));
         Assert.Equal(new Color(0x10, 0x20, 0x30), t.GetColor("progress", null, "fill-color"));
-        Assert.Equal(Theme.Dark.GetColor("button", null, "focus-color"), Theme.Dark.GetColor("button", null, "fill-color"));
-        Assert.Equal(Theme.Light.GetColor("button", null, "focus-color"),
-            Theme.Light.GetColor("button", null, "fill-color"));
+        // In the built-ins the fill is the accent, the primary button's colour.
+        foreach (var built in new[] { Theme.Dark, Theme.Light })
+            Assert.Equal(built.GetColor("button", "primary", "color"), built.GetColor("slider", null, "fill-color"));
         Assert.Contains("fill-color", ThemeValues.Properties);
+    }
+
+    [Fact]
+    public void Ground_color_is_a_colour_defaulting_to_transparent()
+    {
+        Assert.Contains("ground-color", ThemeValues.Properties);
+        var clear = new Color(0, 0, 0, 0);
+        foreach (var built in new[] { Theme.Parse(""), Theme.Dark, Theme.Light })
+        {
+            Assert.Equal(clear, built.GetColor("image", null, "ground-color"));
+            // The built-ins give scroll regions the text field's ground and a padding of their own.
+            Assert.Equal(built.GetColor("textfield", null, "color"), built.GetColor("scroll", null, "ground-color"));
+            Assert.Equal(4f, built.GetNumber("scroll", null, "padding"));
+        }
+        var t = Theme.Parse("scroll.ground-color = #10203040\n");
+        Assert.Equal(new Color(0x10, 0x20, 0x30, 0x40), t.GetColor("scroll", null, "ground-color"));
+        Assert.Throws<ArgumentException>(() => t["scroll.ground-color"] = "12");
     }
 
     [Fact]
     public void A_missing_key_falls_back_to_the_built_in()
     {
         var t = Theme.Parse("");
-        Assert.Equal(6f, t.GetNumber("button", null, "radius"));
+        Assert.Equal(4f, t.GetNumber("button", null, "radius"));
         Assert.Equal(Theme.Dark.GetNumber("button", null, "radius"), t.GetNumber("button", null, "radius"));
-        Assert.Equal(new Color(0x22, 0x25, 0x2b, 0xdd), t.GetColor("panel", null, "color"));
+        Assert.Equal(new Color(0x16, 0x19, 0x1e, 0xf0), t.GetColor("panel", null, "color"));
         Assert.Equal(1f, t.Scale);
-        Assert.Equal(new FontSpec("builtin", 16), t.GetFont("label", null));
+        Assert.Equal(new FontSpec("gui", 16), t.GetFont("label", null));
         Assert.Null(t.GetImage("button", null));
         Assert.Null(t.GetSound("button", null));
     }
@@ -138,7 +168,7 @@ public sealed class ThemeTests
             Assert.Equal(red, t.GetColor("panel", null, "color"));
             Assert.Equal(red, t.GetColor("button", null, "color"));
         }
-        Assert.Equal("#22252bdd", Theme.Dark["panel.color"]);
+        Assert.Equal(ThemeValues.Dark["panel.color"], Theme.Dark["panel.color"]);
     }
 
     [Fact]

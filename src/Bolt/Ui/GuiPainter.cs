@@ -4,8 +4,8 @@ namespace Bolt.Ui;
 
 /// <summary>Records what the GUI draws during a frame and draws it at <see cref="Gui.End"/>. Positions come in GUI
 /// units and are kept in pixels. The items of each clip (a panel) are drawn in layers, boxes and 9-slices first, then
-/// images, then text, not in the order they came: controls in one panel do not overlap, and so a panel costs about
-/// three draw calls whatever its number of controls.</summary>
+/// images, then text font by font, not in the order they came: controls in one panel do not overlap, and so a panel
+/// costs about three draw calls, and one more for each further font, whatever its number of controls.</summary>
 internal sealed class GuiPainter
 {
     enum Layer : byte { Box, Image, Text }
@@ -17,6 +17,7 @@ internal sealed class GuiPainter
     readonly List<Item> items = [];
     readonly List<(int Start, Rect? Clip)> segments = [];
     readonly List<Rect?> clips = [];
+    readonly List<Font> fonts = [];
     bool newSegment = true;
     float scale = 1;
     long frame;
@@ -67,18 +68,22 @@ internal sealed class GuiPainter
     /// <summary>A control's font, baked at its size times the scale.</summary>
     internal Font FontFor(FontSpec spec) => GuiFonts.Get(gui.Theme, spec, scale, frame);
 
+    /// <summary>The largest radius and border, in pixels, a box texture is made with.</summary>
+    const int MaxCornerPixels = 64;
+
     /// <summary>A rounded box in GUI units: filled, with a border ring over it. Drawn from a generated texture per
-    /// radius and border as up to nine quads each, so boxes of one look batch together. The radius and the border are
-    /// kept within half the box's shorter side, so a huge one (a "pill" button) makes no texture larger than the box.
-    /// A clear colour is not drawn.</summary>
+    /// radius and border as up to nine quads each, so boxes of one look batch together, small ones inside a control
+    /// with it. The texture's radius and border are capped at 64 pixels, so a huge one (a "pill" button) makes a small
+    /// texture; the corners drawn shrink to fit each box. A clear colour is not drawn.</summary>
     internal void Box(Rect r, Color fill, Color border, float radius, float borderWidth)
     {
         var dest = Snap(r);
         if (dest.Width <= 0 || dest.Height <= 0)
             return;
-        float half = MathF.Floor(MathF.Min(dest.Width, dest.Height) / 2);
-        int radiusPx = (int)MathF.Min(MathF.Round(MathF.Max(0, radius) * scale), half);
-        int borderPx = borderWidth > 0 ? (int)MathF.Min(MathF.Max(1, MathF.Round(borderWidth * scale)), half) : 0;
+        int radiusPx = (int)MathF.Min(MathF.Round(MathF.Max(0, radius) * scale), MaxCornerPixels);
+        int borderPx = borderWidth > 0
+            ? (int)MathF.Min(MathF.Max(1, MathF.Round(borderWidth * scale)), MaxCornerPixels)
+            : 0;
         bool hasFill = fill.A > 0, hasRing = borderPx > 0 && border.A > 0;
         if (!hasFill && !hasRing)
             return;
@@ -183,17 +188,14 @@ internal sealed class GuiPainter
                 if (clip is { Width: <= 0 } or { Height: <= 0 })
                     continue;
                 target.Scissor = clip;
-                for (var layer = Layer.Box; layer <= Layer.Text; layer++)
+                for (var layer = Layer.Box; layer < Layer.Text; layer++)
                     for (int i = start; i < end; i++)
                     {
                         var item = items[i];
-                        if (item.Layer != layer)
-                            continue;
-                        if (item.Font != null)
-                            target.DrawText(item.Font, item.Text!, new Vector2(item.Dest.X, item.Dest.Y), item.Color);
-                        else
+                        if (item.Layer == layer)
                             target.DrawTexture(item.Texture!, item.Source, item.Dest, 0, default, item.Color);
                     }
+                EmitText(target, start, end);
             }
         }
         finally
@@ -201,5 +203,22 @@ internal sealed class GuiPainter
             target.Scissor = outer;
             Clear();
         }
+    }
+
+    // Draws a clip's text font by font, each font's in the order it came: text in one panel does not overlap, and so
+    // labels in one font and buttons in another cost a draw call each, not one per change of font.
+    void EmitText(Frame target, int start, int end)
+    {
+        fonts.Clear();
+        for (int i = start; i < end; i++)
+            if (items[i].Font is { } font && !fonts.Contains(font))
+                fonts.Add(font);
+        foreach (var font in fonts)
+            for (int i = start; i < end; i++)
+            {
+                var item = items[i];
+                if (ReferenceEquals(item.Font, font))
+                    target.DrawText(font, item.Text!, new Vector2(item.Dest.X, item.Dest.Y), item.Color);
+            }
     }
 }

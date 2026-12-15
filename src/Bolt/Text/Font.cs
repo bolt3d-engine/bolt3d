@@ -121,10 +121,31 @@ public sealed class Font : GraphicsResource
         return Bake(BuiltInFontData(), Sizing.Pixels(size, false), "ProggyClean", isDefault: false);
     }
 
-    private static byte[] BuiltInFontData()
+    /// <summary>The GUI's font, Inter (regular, or semi-bold with <paramref name="semibold"/>), embedded in Bolt, at a
+    /// pixel height of a line as <see cref="Load"/> sizes a file. Themes name it <c>gui</c> and <c>gui-semibold</c>.
+    /// Inter is under the SIL Open Font License 1.1; every exported app's <c>LICENSES.txt</c> carries its notice. The
+    /// caller owns it.</summary>
+    public static Font LoadGui(float size, bool semibold = false)
     {
-        using var stream = typeof(Font).Assembly.GetManifestResourceStream("Bolt.ProggyClean.ttf")
-            ?? throw new InvalidOperationException("The built-in font is missing from the Bolt assembly.");
+        CheckPixels(size, nameof(size), "font size");
+        return Bake(GuiFontData(semibold), Sizing.Pixels(size, false), semibold ? "Inter SemiBold" : "Inter",
+            isDefault: false);
+    }
+
+    // The embedded fonts' bytes, read from the assembly once (Inter is about 410 KB a weight) and shared by every bake:
+    // baking only reads them.
+    private static readonly Lazy<byte[]> s_interRegular = new(() => EmbeddedFontData("Bolt.Inter-Regular.ttf"));
+    private static readonly Lazy<byte[]> s_interSemibold = new(() => EmbeddedFontData("Bolt.Inter-SemiBold.ttf"));
+    private static readonly Lazy<byte[]> s_proggyClean = new(() => EmbeddedFontData("Bolt.ProggyClean.ttf"));
+
+    internal static byte[] GuiFontData(bool semibold) => semibold ? s_interSemibold.Value : s_interRegular.Value;
+
+    internal static byte[] BuiltInFontData() => s_proggyClean.Value;
+
+    private static byte[] EmbeddedFontData(string resource)
+    {
+        using var stream = typeof(Font).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"The font {resource} is missing from the Bolt assembly.");
         var data = new byte[stream.Length];
         stream.ReadExactly(data);
         return data;
