@@ -13,7 +13,7 @@ modern 2D and 3D engine, and an editor, built on .NET 10.
   that come with Blitz3D run unchanged.
 - **Checked against the real thing.** The same test programs run on Blitz3D 1.98 and on Bolt, and what they print and the
   2D pixels they draw are compared.
-- **173 new commands.** 3D and 2D physics, a GUI for menus and HUDs, shadows, water and mirrors, glow, depth of field, normal maps, your own GLSL
+- **175 new commands.** 3D and 2D physics, a GUI for menus and HUDs, shadows, water and mirrors, glow, depth of field, normal maps, your own GLSL
   effects, and more.
 - **An editor with everything in it.** Completion, errors as you type, examples that open with a click, and a help page
   for every command.

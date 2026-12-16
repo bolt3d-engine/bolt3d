@@ -167,14 +167,16 @@ Labels, progress bars, images and spinners outside a panel let clicks through to
 
 ## Keys, the gamepad and the mouse
 
+- A panel shown for the first time gives its first control the focus, so a menu opens with its first choice ready: Enter alone takes it, and the first Down goes to the second. "For the first time" means not drawn in the last frame: a screen that comes back, a pause menu opened again, or a GUI shown again after a frame without `GuiBegin` all start on their first control. Only the first new panel with a control does it, and only with `GuiKeys 1`. The focus ring shows once a key is used, so a player who uses the mouse sees no change.
 - Tab and Shift+Tab, Up and Down, or the gamepad's d-pad move the focus between controls. Left and Right move a slider. Enter, Space or the gamepad's first button press a button or tick a check box.
-- Only the keys and the gamepad give a button, check box or slider the focus; a click does not. A click on a text field gives it the focus and the keys. Enter or Escape give them back.
+- Only the keys, the gamepad and a new panel give a button, check box or slider the focus; a click does not, and a click anywhere takes the focus away. A click on a text field gives it the focus and the keys. Enter or Escape give them back.
+- `GuiFocused$()` says which control has the focus, by its id: its text after the panel's id, `"levels/Level 3"`. Show what the focused choice does (the level's blurb, the part's price) from it. `GuiFocus "levels/Level 3"` gives that control the focus when it is next drawn, so a level select can open on the last level played.
 - `GuiBack()` is the gamepad's second button, or Escape when no text field has the keys. With `GuiKeys 0` it is always 0.
 - `bolt run --input` drives the GUI as it drives the game: `key` lines move the focus and press, `type` lines type into the field that has the keys, and `mouse` lines click. So a script can walk through the menus in a test.
 
 ```text
 # menu.txt: bolt run main.bb --input menu.txt
-30   key down press        # the focus moves to a control
+30   key down press        # the focus moves to the second control
 40   key enter press       # and presses it
 60   mouse 400,300 click   # a click in the program's pixels
 80   type Ada              # types into the field that has the keys
