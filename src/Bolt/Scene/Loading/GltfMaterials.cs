@@ -282,7 +282,7 @@ internal sealed class GltfMaterials(GltfLoader.Reading reading)
 
         if (raw.Bytes.IsEmpty)
         {
-            Note((raw.Uri is not null && reading.NotServed.TryGetValue(raw.Uri, out var reason)
+            Note((raw.Uri is not null && reading.WhyNotServed(raw.Uri) is { } reason
                 ? reason
                 : $"image {index} of the file has no bytes") + LeftOut);
             return null;

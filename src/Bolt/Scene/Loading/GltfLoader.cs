@@ -327,8 +327,11 @@ internal sealed class GltfLoader : IModelFormat
         readonly bool _animationOnly = (context.Hints & LoadHints.AnimationOnly) != 0;
         readonly bool _collapse = (context.Hints & LoadHints.Collapse) != 0;
         readonly Dictionary<string, byte[]> _served = new(StringComparer.Ordinal);
+        // what the disk said of the names looked for (files and folders beside the model), so that up to
+        // GltfLimits.MaxFilesNotServed missing names cost one listing of their folder, not one each
+        readonly FileNameCache _names = new();
         long _servedBytes;
-        // the empty array the library was given for each name not served, to its reason: a buffer keeps that very array
+        // the empty array the library was given for each name not served, to that name: a buffer keeps that very array
         readonly Dictionary<byte[], string> _noBytes = new(ReferenceEqualityComparer.Instance);
         readonly Dictionary<int, MeshPlan> _plans = [];
         HashSet<string>? _imagesNotRead;   // with AnimationOnly: names only images give, not opened (Serve)
@@ -351,8 +354,21 @@ internal sealed class GltfLoader : IModelFormat
         public Dictionary<int, Entity> EntityOfNode { get; } = [];
 
         /// <summary>Why a buffer or image file the model names was not read, by the name as the file writes it
-        /// (its URI, not decoded; empty for a buffer that names none): the library got no bytes for it.</summary>
+        /// (its URI, not decoded; empty for a buffer that names none): the library got no bytes for it. A name not looked
+        /// for at all has <see cref="NotLookedFor"/>, which <see cref="WhyNotServed"/> puts into words: a file naming
+        /// hundreds of thousands of them makes no sentence for each.</summary>
         public Dictionary<string, string> NotServed { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>In <see cref="NotServed"/>: the name was not looked for, past <see cref="GltfLimits.MaxFilesNotServed"/>.</summary>
+        internal static readonly string NotLookedFor = new("not looked for".AsSpan());
+
+        /// <summary>Why <paramref name="name"/> was not served, in words; null when it was not noted in <see cref="NotServed"/>.</summary>
+        internal string? WhyNotServed(string name) =>
+            !NotServed.TryGetValue(name, out var reason) ? null
+            : ReferenceEquals(reason, NotLookedFor)
+                ? $"the file \"{Short(name)}\" beside the model was not looked for: "
+                  + $"{GltfLimits.MaxFilesNotServed} other files the model names were not read"
+                : reason;
 
         // ------------------------------------------------------------ where the materials, skins and animations come in
 
@@ -473,7 +489,8 @@ internal sealed class GltfLoader : IModelFormat
             var buffers = FromLibrary(() => Root.LogicalBuffers.Select(b => b.Content).ToArray());
             for (var b = 0; b < buffers.Length; b++)
                 if (buffers[b] is not { Length: > 0 } bytes)
-                    throw new Refused(buffers[b] is { } none && _noBytes.TryGetValue(none, out var reason)
+                    throw new Refused(buffers[b] is { } none && _noBytes.TryGetValue(none, out var name)
+                        && WhyNotServed(name) is { } reason
                         ? reason
                         : $"buffer {b} of the file has no bytes");
 
@@ -542,14 +559,14 @@ internal sealed class GltfLoader : IModelFormat
             if (name is not null && _imagesNotRead is { } images && images.Contains(name))
                 return new ArraySegment<byte>(NoBytes());
             // a name not served once is not looked for again
-            if (!NotServed.TryGetValue(name ?? "", out var reason))
+            if (!NotServed.ContainsKey(name ?? ""))
             {
-                if (ReadBeside(name, out reason) is { } bytes)
+                if (ReadBeside(name, out var reason) is { } bytes)
                     return new ArraySegment<byte>(bytes);
                 NotServed.Add(name ?? "", reason);
             }
             var none = NoBytes();
-            _noBytes.Add(none, reason);
+            _noBytes.Add(none, name ?? "");
             return new ArraySegment<byte>(none);
         }
 
@@ -572,17 +589,24 @@ internal sealed class GltfLoader : IModelFormat
                     reason = $"the file names \"{Short(name)}\", which is not a file beside the model: such names are not opened";
                     return null;
                 }
+                // past the cap no name is looked for, but the full path still finds a file already read under another
+                // spelling: with none read, there is nothing to find (a name with a null character goes on, for the
+                // reason GetFullPath gives it)
+                if (NotServed.Count >= GltfLimits.MaxFilesNotServed && _served.Count == 0 && !decoded.Contains('\0'))
+                {
+                    reason = NotLookedFor;
+                    return null;
+                }
                 var full = Path.GetFullPath(Path.Combine(Context.ModelFolder, decoded));
                 if (_served.TryGetValue(full, out var bytes))
                     return bytes;
                 if (NotServed.Count >= GltfLimits.MaxFilesNotServed)
                 {
-                    reason = $"the file \"{Short(name)}\" beside the model was not looked for: "
-                        + $"{GltfLimits.MaxFilesNotServed} other files the model names were not read";
+                    reason = NotLookedFor;
                     return null;
                 }
-                var path = Context.World.ModelFile(full);
-                if (!_served.TryGetValue(path, out bytes))
+                var path = Context.World.ModelFile(full, _names);
+                if (!_served.TryGetValue(path, out bytes) && !FileNames.KnownMissing(path, _names))
                 {
                     bytes = ModelLoader.ReadFile(path, ModelLoader.MaxFileBytes - Context.Data.Length - _servedBytes);
                     if (bytes is not null)

@@ -542,6 +542,27 @@ public sealed class FileCommandsTests : IDisposable
         Assert.Equal(P("two.txt"), FileNames.MatchExistingCaseOnAnySystem(P("two.txt")));   // as written wins
     }
 
+    [Fact] public void A_cache_gives_the_same_names_and_keeps_what_the_disk_said()
+    {
+        Directory.CreateDirectory(P("Media"));
+        PutText("Media\\Skin.PNG", "1");
+        PutText("Media\\b.png", "2");
+        string[] names = [P("MEDIA\\skin.png"), P("Media\\Skin.PNG"), P("media\\B.PNG"), P("media\\none\\X.png"),
+            P("Media\\missing1.png"), P("MEDIA\\missing2.png"), P("MEDIA") + Path.DirectorySeparatorChar, ""];
+        var cache = new FileNameCache();
+        foreach (var name in names.Concat(names))   // twice: the second time from the cache
+            Assert.Equal(FileNames.MatchExistingCaseOnAnySystem(name), FileNames.MatchExistingCaseOnAnySystem(name, cache));
+
+        var missing = FileNames.MatchExistingCaseOnAnySystem(P("Media\\later.png"), cache);
+        Assert.True(FileNames.KnownMissing(missing, cache));
+        Assert.False(FileNames.KnownMissing(FileNames.MatchExistingCaseOnAnySystem(P("media\\skin.png"), cache), cache));
+        Assert.False(FileNames.KnownMissing(missing, null));
+        // made after the cache looked: that cache still says it is missing (it lives for one burst of lookups), a new one finds it
+        PutText("Media\\Later.png", "3");
+        Assert.Equal(missing, FileNames.MatchExistingCaseOnAnySystem(P("Media\\later.png"), cache));
+        Assert.True(File.Exists(FileNames.MatchExistingCaseOnAnySystem(P("Media\\later.png"), new FileNameCache())));
+    }
+
     [Fact] public void BlitzPath_resolves_against_the_current_directory_of_the_run()
     {
         Assert.Equal(P("a") , BlitzPath.Resolve(rt, "a"));
