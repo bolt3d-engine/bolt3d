@@ -52,7 +52,9 @@ make windows and `dotnet test` keeps that thread:
     dotnet run --project tools/SmokeRunner -- Bolt.SmokeTests
     dotnet run --project tools/SmokeRunner -- Bolt.Blitz.SmokeTests [text a test's name must contain; several: a|b]
 
-The runner works on Windows and Linux too. What still fails where is in `docs/reports/linux-macos-pass.md`.
+The runner works on Windows and Linux too. On macOS it starts the tests under `taskpolicy -a`, the resource policies of an
+application: started by a background launchd agent (a job runner) with the screen locked, every timer of the process
+would otherwise come up to 200 ms late, and the pacing tests would fail. What still fails where is in `docs/reports/linux-macos-pass.md`.
 
 - **The pictures and exact numbers are Windows'.** Off Windows x64 the recorded numbers are compared with the
   tolerance of their `~` values (`ReferenceMaths.Exact`, and the same rule in `Recordings.Check`).
