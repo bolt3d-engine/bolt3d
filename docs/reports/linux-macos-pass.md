@@ -231,3 +231,10 @@ Each has a `.macos.png` now (16 files). Results with them:
   with 0 warnings.
 - `fedora`: still offline. Not done there: the confirming run of the Linux files above, and Milestone 5 as a whole
   (its pictures will need looking at and, where cosmetic, `.linux.png` files).
+
+**Linux, 2026-12-16:** the same pictures on `fedora` (Intel UHD 630, Mesa 26.2 iris) were recorded as `.linux.png`
+(18 files: effect samples `level`, `lake`, `monitor`, `shadows`, `mirror`; effect scenes `blur`, `depthoffield`,
+`rendercubemap`, `scenetexture`, `wobble`, `wobble-moving-1250ms`; island stops 1 to 7). Each was put beside the
+Windows one with the difference amplified: the same scenes, differing in the caption font (ProggyClean on Linux), the
+far, minified checker floors (at most 21 in the effect scenes) and scattered pixels of the noisy island textures
+(1 % to 18 % beyond the tolerance, as on the Mac). None is a glitch.
