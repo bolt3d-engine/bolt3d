@@ -126,22 +126,19 @@ Function Button(t$, cls$ = "")
 	Return True
 End Function
 
+; True after the keys moved through a menu, until the mouse moves: as the GUI shows its focus ring, so the game marks
+; the focused choice only for a player using the keys.
+Global KeysChose = False, ChoseMx = -1, ChoseMy = -1
+
 ; Ends the GUI's frame, with the menus' tick when the keys moved through it.
 Function GuiDone()
 	GuiEnd
 	Local moved = KeyHit(KEY_UP) + KeyHit(KEY_DOWN) + KeyHit(KEY_TAB) + KeyHit(KEY_LEFT) + KeyHit(KEY_RIGHT)
-	If moved > 0 And GuiWantsKeys() Then PlaySfx(SndMove, 0.6)
-End Function
-
-; Enter while no control has the focus (the GUI did not use it): the screen's first choice, so Enter alone still
-; plays, resumes or retries, as before the arrows have picked anything.
-Function EnterDefault()
-	Local k = KeyHit(KEY_ENTER) + KeyHit(KEY_NUMENTER)
-	If k > 0 And GuiWantsKeys() = 0
-		PlaySfx(SndClick)
-		Return True
+	If moved > 0 And GuiWantsKeys() Then PlaySfx(SndMove, 0.6) : KeysChose = True
+	If MouseX() <> ChoseMx Or MouseY() <> ChoseMy
+		If ChoseMx >= 0 Then KeysChose = False
+		ChoseMx = MouseX() : ChoseMy = MouseY()
 	EndIf
-	Return False
 End Function
 
 ; Esc (or the gamepad's B) in the GUI: back one screen.
@@ -175,9 +172,10 @@ Function EndFrame()
 	EndIf
 End Function
 
-; Yes or no over what is behind (DrawBack). Up/Down choose, Enter confirms; Esc, or Enter before choosing, says no.
+; Yes or no over what is behind (DrawBack). It opens on No; Left/Right or Up/Down choose, Enter confirms; Esc says no.
 Function Confirm(msg$)
 	If AutoTest Then Return False
+	GuiFocus "confirm/   No   "
 	FlushKeys
 	Repeat
 		DrawBack()
@@ -192,7 +190,7 @@ Function Confirm(msg$)
 			GuiEndRow
 		GuiEndPanel
 		GuiDone()
-		If r = 0 And (GuiEsc() Or EnterDefault()) Then r = 2
+		If r = 0 And GuiEsc() Then r = 2
 		EndFrame()
 		If r Then Return r = 1
 	Forever

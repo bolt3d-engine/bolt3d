@@ -356,18 +356,20 @@ Function CompleteScreen(n, best)
 		Local nextLabel$ = "Next chamber"
 		If n = LEVEL_COUNT Then nextLabel = "Finish"
 		Local choice = 0
+		; the keys reach the buttons after 0.3 s, so a jump pressed at the finish does not go on; "Next" has the focus
+		GuiKeys t > 0.3
 		GuiBegin
 		GuiPanel "complete", 0, 146, 288, 128, "center"
 			If Pressed(nextLabel, "dark") Then choice = 1
 			If Pressed("Main menu", "light") Then choice = 2
 		GuiEndPanel
 		GuiEnd
+		GuiKeys 1
+		If t <= 0.3 Then GuiFocus "complete/" + nextLabel
 		If gShots And t > 0.9 Then SaveShot("2" + n + "_complete")
 		UpdateMusic(dt)
 		Flip
 		If gAutoTest And t > 1.3 Then Return RESULT_DONE
-		; Enter or Space with no button chosen by the keys goes on, as the dark button says
-		If KeyHit(K_ENTER) + KeyHit(K_SPACE) > 0 And GuiWantsKeys() = 0 And t > 0.3 Then choice = 1
 		If choice = 1 Then Return RESULT_DONE
 		If choice = 2 Or GuiBack() Then Return RESULT_MENU
 	Forever

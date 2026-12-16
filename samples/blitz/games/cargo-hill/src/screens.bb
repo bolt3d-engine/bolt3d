@@ -352,7 +352,6 @@ Function MainMenu()
 			GuiLabel "Next: " + n + ". " + LevelTitle(n), "note"
 		GuiEndPanel
 		GuiDone()
-		If r = 0 And EnterDefault() Then r = 1
 		If r = 0 And GuiEsc() Then r = -1
 		Local done = AutoStep("04-menu")
 		EndFrame()
@@ -364,9 +363,11 @@ End Function
 ; ---------------------------------------------------------------------------------------------------------------
 ; Level select
 
-; Returns the level chosen, or 0 for Esc. Enter before choosing plays the next level not yet played.
+; Returns the level chosen, or 0 for Esc. It opens on the next level not yet played, so Enter alone plays it.
 Function LevelSelect()
 	PlayTune("country/menu.mp3")
+	Local nx = NextLevelToPlay()
+	GuiFocus "levels/" + nx + "   " + LevelTitle(nx)
 	FlushKeys
 	ScrFrames = 0
 	Repeat
@@ -411,7 +412,6 @@ Function LevelSelect()
 			GuiEndRow
 		GuiEndPanel
 		GuiDone()
-		If r = -1 And EnterDefault() Then r = NextLevelToPlay()
 		If r = -1 And GuiEsc() Then r = 0
 		Local done = AutoStep("05-levels")
 		EndFrame()
@@ -423,7 +423,8 @@ End Function
 ; ---------------------------------------------------------------------------------------------------------------
 ; Garage
 
-; The cart on the left (drawn by the game, the part just upgraded ringed), the upgrades on the right (the GUI).
+; The cart on the left (drawn by the game, the part of the chosen row ringed, else the part just upgraded), the
+; upgrades on the right (the GUI).
 Function GarageScreen()
 	PlayTune("country/menu.mp3")
 	Local sc# = UiScale()
@@ -449,6 +450,12 @@ Function GarageScreen()
 		Color 70, 100, 70 : Rect x0 + 20 * sc, picy + 64 * 2 * sc, 520 * sc, 400 * sc - (picy + 128 * sc - y0 - 110 * sc), 1
 		Local hi = -1
 		If msgT > 0 Then hi = lastBuy
+		; the row the keys have chosen (GuiFocused$ answers for the last frame's GUI)
+		If KeysChose
+			For i = 0 To 2
+				If GuiFocused$() = "upgrades/Buy " + UpName(i) Then hi = i
+			Next
+		EndIf
 		CartPicDraw(picx, picy, fr * 3, hi)
 		If msgT > 0
 			SetFont FontSmall
@@ -655,8 +662,7 @@ End Function
 ; ---------------------------------------------------------------------------------------------------------------
 ; Playing
 
-; The pause menu over the frozen level: 1 resume, 2 restart, 3 quit to the menu. Esc, or Enter before choosing,
-; resumes.
+; The pause menu over the frozen level: 1 resume, 2 restart, 3 quit to the menu. It opens on Resume; Esc resumes.
 Function PauseMenu()
 	Local r = 0
 	StopEngine()
@@ -674,7 +680,7 @@ Function PauseMenu()
 			If Button("Quit to menu") Then pick = 4
 		GuiEndPanel
 		GuiDone()
-		If pick = 0 And (GuiEsc() Or EnterDefault()) Then pick = 1
+		If pick = 0 And GuiEsc() Then pick = 1
 		Local done = AutoStep("12-pause")
 		EndFrame()
 		If done Then Return 1
@@ -816,7 +822,7 @@ Function FinishDelivered(n)
 End Function
 
 ; The level complete screen: 1 next level, 2 retry, 3 menu. finalLvl: the first time through the last level, when
-; the only way on is the ending. Esc goes to the menu; Enter before choosing goes on.
+; the only way on is the ending. Esc goes to the menu; it opens on the way on.
 Function LevelCompleteScreen(n, finalLvl = False)
 	PlayTune("country/menu.mp3")
 	If AutoTest = False Then PlaySfx(SndWin)
@@ -856,7 +862,6 @@ Function LevelCompleteScreen(n, finalLvl = False)
 			GuiEndRow
 		GuiEndPanel
 		GuiDone()
-		If r = 0 And garage = False And EnterDefault() Then r = 1
 		If r = 0 And garage = False And GuiEsc() Then r = 3
 		If finalLvl And r <> 0 Then r = 1
 		Local done = AutoStep("11-complete" + n)
@@ -871,8 +876,7 @@ Function LevelCompleteScreen(n, finalLvl = False)
 	Forever
 End Function
 
-; The level failed screen: 2 retry, 3 menu (Garage is handled here). Esc goes to the menu; Enter before choosing
-; retries.
+; The level failed screen: 2 retry, 3 menu (Garage is handled here). Esc goes to the menu; it opens on Retry.
 Function LevelFailedScreen(n)
 	PlayTune("country/menu.mp3")
 	FlushKeys
@@ -894,7 +898,6 @@ Function LevelFailedScreen(n)
 			GuiEndRow
 		GuiEndPanel
 		GuiDone()
-		If r = 0 And garage = False And EnterDefault() Then r = 2
 		If r = 0 And garage = False And GuiEsc() Then r = 3
 		Local done = AutoStep("11-failed" + n)
 		EndFrame()

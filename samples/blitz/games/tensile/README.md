@@ -57,7 +57,8 @@ complete screen with the time and the best time, and a "thank you for playing" e
 The menus, the settings, the pause menu and the chamber-complete screen are Bolt's GUI (`GuiPanel`, `GuiButton`,
 `GuiSlider`, `GuiCheckBox`), in the game's own look from `theme.txt`: graphite and white with the tether's amber. Up
 and Down (or Tab) choose, Enter or Space press, Left and Right move a slider, Esc goes back one page; the mouse works
-too. On the chamber-complete screen Enter goes on to the next chamber. Intro cards, the loading screens, the credits
+too. Each page opens on its first choice; on the chamber-complete screen Enter goes on to the next chamber (after a
+moment, so a jump held at the finish does not). Intro cards, the loading screens, the credits
 and the HUD are drawn by the game itself.
 
 ## Saved settings and progress

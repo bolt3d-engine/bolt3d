@@ -32,7 +32,7 @@ road.
 | Up or W | Boost (the blue bar; it refills while you do not use it) |
 | R | Restart the level |
 | Esc or P | Pause (resume, restart, settings, quit to the menu) |
-| Up/Down (or Tab), Enter, Esc | Menus: choose, select, go back. Enter before choosing takes the first choice (play, resume, retry) |
+| Up/Down (or Tab), Enter, Esc | Menus: choose, select, go back. Each menu opens on its first choice (play, resume, retry; the level select on the next level to play, a question on No), so Enter alone takes it |
 | Left/Right | Settings: move a volume slider |
 
 The menus are Bolt's GUI, so the mouse and a gamepad work in them too.

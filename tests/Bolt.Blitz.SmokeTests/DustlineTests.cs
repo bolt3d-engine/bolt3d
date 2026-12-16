@@ -107,8 +107,8 @@ public sealed class DustlineTests(ITestOutputHelper log)
 
     /// <summary>The real game, steered by keys only: menu, New game, the rocket panel, play for a few seconds, Esc for the
     /// pause menu, Quit to menu, Quit. The game prints each change of screen (and what the rocket panel took) when given
-    /// the word <c>trace</c>; each key is pressed a few frames after its line appears. The menus are Bolt's GUI, where no
-    /// button has the focus until a key moves it: Down goes to the first, Up to the last.</summary>
+    /// the word <c>trace</c>; each key is pressed a few frames after its line appears. The menus are Bolt's GUI, where each
+    /// menu opens with its first button focused: Enter alone takes it, Down goes to the next, Up wraps to the last.</summary>
     [Fact]
     public void The_menus_work_by_keyboard()
     {
@@ -134,10 +134,10 @@ public sealed class DustlineTests(ITestOutputHelper log)
             }
             // a stuck run must fail, not hang: the window is closed after 40 seconds
             _ = Task.Delay(TimeSpan.FromSeconds(40)).ContinueWith(_ => host.InjectClose());
-            Step("state 1", 1, 5, Down, Enter);                            // main menu: New game
+            Step("state 1", 1, 5, Enter);                                  // main menu: New game, the first
             Step("state 4", 1, 5, Enter);                                  // play: the rocket panel, take them
             Step("took 4", 1, 240, Esc);                                   // four seconds of play, then pause
-            Step("state 5", 1, 5, Down, Down, Down, Enter);                // pause menu: Quit to menu
+            Step("state 5", 1, 5, Down, Down, Enter);                      // pause menu: Quit to menu, the third
             Step("state 1", 2, 5, Up, Enter);                              // main menu: Quit, the last
         });
         Assert.Equal(["state 1", "state 4", "took 4", "state 5", "state 1"],

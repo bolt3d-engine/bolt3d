@@ -203,11 +203,13 @@ Function NextLevelToPlay()
 	Return Unlocked
 End Function
 
-; Returns the level chosen, or 0 for back. Two levels to a row: their buttons, and under them their best times.
+; Returns the level chosen, or 0 for back. Two levels to a row: their buttons, and under them their best times. It
+; opens on the next level to play, and shows the blurb of the level the keys have chosen.
 Function LevelSelect(auto = 0)
 	PlayTune("menu")
 	SceneStart(MenuLevel)
 	nextN = NextLevelToPlay()
+	GuiFocus "levels/" + nextN + "   " + LevelName(nextN)
 	FlushKeys : FlushMouse
 	AutoFrames = 0
 	Repeat
@@ -237,7 +239,12 @@ Function LevelSelect(auto = 0)
 					Next
 				Next
 			GuiEndGrid
-			GuiLabel "Next: " + LevelBlurb(nextN), "muted"
+			; the focused level's blurb (the keys move the focus at GuiBegin); the next one's when none is focused
+			shown = nextN
+			For k = 1 To Unlocked
+				If GuiFocused$() = "levels/" + k + "   " + LevelName(k) Then shown = k
+			Next
+			If shown = nextN Then GuiLabel "Next: " + LevelBlurb(nextN), "muted" Else GuiLabel LevelName(shown) + ": " + LevelBlurb(shown), "muted"
 			GuiRow
 				If Button("Back") Then back = True
 			GuiEndRow
@@ -419,7 +426,10 @@ Function ControlsScreen(auto = False, inGame = False)
 		If AutoFrames = 20 Then Shot("08-controls")
 		EndFrame()
 		If auto And AutoFrames > 25 Then Return
-		If act >= 1 And act <= ACT_COUNT Then RebindKey(act, inGame) : SaveSettings()
+		If act >= 1 And act <= ACT_COUNT
+			RebindKey(act, inGame) : SaveSettings()
+			GuiFocus "controls/" + ActionName(act) + ":   " + KeyName(ActionKey(act)) + "##key" + act   ; back on that action
+		EndIf
 		If act = ACT_COUNT + 1 Then DefaultKeys() : SaveSettings()
 		If act = ACT_COUNT + 2 Then SaveSettings() : Return
 	Forever
