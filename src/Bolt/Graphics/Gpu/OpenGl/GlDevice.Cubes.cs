@@ -43,6 +43,11 @@ internal sealed partial class GlDevice
         _gl.Enable(TextureCubeMapSeamless);
     }
 
+    private bool? _isEs;
+
+    /// <summary>SPIKE (Android): whether the context is OpenGL ES.</summary>
+    internal bool IsEs => _isEs ??= _gl.GetStringS(StringName.Version)?.StartsWith("OpenGL ES", StringComparison.Ordinal) == true;
+
     private int _maxCubeTextureSize;
 
     /// <summary>GL_MAX_CUBE_MAP_TEXTURE_SIZE of the context, asked once.</summary>

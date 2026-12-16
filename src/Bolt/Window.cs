@@ -19,8 +19,12 @@ namespace Bolt;
 /// </summary>
 public sealed class Window : IDisposable
 {
-    private static readonly GraphicsAPI Api =
-        new(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(3, 3));
+    private static GraphicsAPI Api => PlatformOverride is not null
+        ? new(ContextAPI.OpenGLES, ContextProfile.Core, ContextFlags.Default, new APIVersion(3, 0))
+        : new(ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible, new APIVersion(3, 3));
+
+    /// <summary>SPIKE (Android): a window platform registered in place of GLFW (it gives OpenGL ES 3.0 contexts).</summary>
+    public static Action? PlatformOverride { get; set; }
 
     // The device and its hidden context live until process exit.
     private static IWindow? s_hidden;
@@ -148,6 +152,12 @@ public sealed class Window : IDisposable
     private static void RegisterGlfw()
     {
         if (s_glfwRegistered) return;
+        if (PlatformOverride is { } register)
+        {
+            register();
+            s_glfwRegistered = true;
+            return;
+        }
         GlfwWindowing.RegisterPlatform();
         GlfwInput.RegisterPlatform();
         s_glfwRegistered = true;
@@ -316,6 +326,7 @@ public sealed class Window : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             GraphicsDevice.CheckThread();
+            if (PlatformOverride is not null) { _fullscreen = value; return; }   // SPIKE (Android): always the whole screen
             if (_fullscreen == value || _window.Native?.Glfw is not { } handle) return;
             var glfw = Glfw.GetApi();
             if (value)
@@ -381,6 +392,7 @@ public sealed class Window : IDisposable
     /// refresh rate and GLFW's handle of it; null while no monitor is awake.</summary>
     internal unsafe (int X, int Y, int Width, int Height, int RefreshRate, nint Monitor)? MonitorArea()
     {
+        if (PlatformOverride is not null) return (0, 0, _window.Size.X, _window.Size.Y, 60, 0);   // SPIKE (Android)
         var glfw = Glfw.GetApi();
         var monitors = glfw.GetMonitors(out int count);
         if (count == 0) return null;

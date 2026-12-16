@@ -1,0 +1,26 @@
+<!-- SPIKE: throwaway. Runs one printed Blitz program (Cargo Hill) on Android. Not part of the product. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>org.bolt3d.spike.cargohill</ApplicationId>
+    <ApplicationTitle>Cargo Hill</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS0162;CS0164;CS0168;CS0219;CA1416;XA4211</NoWarn>
+    <RuntimeIdentifier>android-x64</RuntimeIdentifier>
+    <AndroidSdkDirectory>$(LOCALAPPDATA)\Android\Sdk</AndroidSdkDirectory>
+    <AndroidNdkDirectory>E:\Android\Sdk\ndk\android-ndk-r27d</AndroidNdkDirectory>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bolt.Blitz\Bolt.Blitz.csproj" />
+    <AndroidAsset Include="Assets_game\**\*" LogicalName="game\%(RecursiveDir)%(Filename)%(Extension)" Link="Assets\game\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

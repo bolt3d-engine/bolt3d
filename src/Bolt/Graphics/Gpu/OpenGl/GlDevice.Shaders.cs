@@ -110,6 +110,9 @@ internal sealed partial class GlDevice
     private uint Compile(ShaderType type, string source, string stage)
     {
         uint shader = _gl.CreateShader(type);
+        if (IsEs && source.StartsWith(ShaderPrelude.Vertex, StringComparison.Ordinal))   // SPIKE (Android): GLSL ES 3.00
+            source = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2DShadow;\nprecision highp samplerCube;\nprecision highp sampler2D;\n"
+                + source[ShaderPrelude.Vertex.Length..];
         _gl.ShaderSource(shader, source);
         _gl.CompileShader(shader);
         _gl.GetShader(shader, ShaderParameterName.CompileStatus, out int ok);
