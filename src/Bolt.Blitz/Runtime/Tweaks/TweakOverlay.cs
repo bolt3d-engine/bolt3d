@@ -25,7 +25,8 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
     /// <summary>How long the line after Ctrl+S stays, in seconds.</summary>
     const double MessageSeconds = 3;
 
-    readonly Gui gui = new();
+    // Opened with nothing chosen: R resets the tweak under the pointer until a key chooses one.
+    readonly Gui gui = new() { FocusNewPanels = false };
     readonly List<string> labels = [];
     readonly Dictionary<string, Rect> rects = new(StringComparer.OrdinalIgnoreCase);
     float themeScale = -1;

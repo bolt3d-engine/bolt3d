@@ -61,14 +61,15 @@ public sealed class GuiDrawingTests
         Assert.True(t.QuadsDrawn > 8);
         Assert.InRange(t.DrawCalls, 1, 8);
 
-        // With the focus ring showing (after a Tab, on the panel's first button) it still fits.
+        // The panel opened with its first button focused; with the focus ring showing (after a Tab) it still fits.
+        Assert.Equal("menu/Play", t.Gui.FocusedId);
         int quads = t.QuadsDrawn;
         t.Run(Menu, GuiTesting.Input(new Vector2(640, 360), keysPressed: [Key.Tab], keysDown: [Key.Tab]));
-        Assert.Equal("menu/Play", t.Gui.FocusedId);
+        Assert.Equal("menu/Options", t.Gui.FocusedId);
         Assert.True(t.QuadsDrawn > quads);
         Assert.InRange(t.DrawCalls, 1, 8);
         t.Run(Menu, GuiTesting.Input(new Vector2(640, 360), keysPressed: [Key.Down], keysDown: [Key.Down]));
-        Assert.Equal("menu/Options", t.Gui.FocusedId);
+        Assert.Equal("menu/Music", t.Gui.FocusedId);
         Assert.InRange(t.DrawCalls, 1, 8);
     }
 

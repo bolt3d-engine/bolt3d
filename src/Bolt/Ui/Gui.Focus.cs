@@ -14,6 +14,15 @@ public sealed partial class Gui
     string? focusId;
     // The focusable controls in drawing order, this frame and the last.
     List<string> focusables = [], lastFocusables = [];
+    // The id path of the innermost panel of each of this frame's focusables ("" outside panels), in the same order.
+    readonly List<string> focusablePanels = [];
+    // True until the end of the first frame, and again after Hidden: every panel of the next frame is newly shown.
+    bool fresh = true;
+    // True when this frame's keys moved the focus, or Focus gave it to a control.
+    bool focusChosen;
+    // The control Focus asked for, given the focus when it is next drawn; dropped at the End of frame requestUntil.
+    string? requestedFocus;
+    int requestUntil;
     // A move of the focus asked for in a frame that followed no focusable controls: made at End.
     int pendingMove;
     // True when the focus moved and the focused control is still to scroll into view.
@@ -30,13 +39,52 @@ public sealed partial class Gui
     Vector2 lastPointer;
     bool pointerKnown;
 
-    /// <summary>The id of the control with the focus, or null.</summary>
-    internal string? FocusedId => focusId;
+    /// <summary>The id of the control with the focus, or null: its text within the panel's id path
+    /// (<c>"options/Volume"</c>), as the controls' ids are made (see <see cref="IdOf"/>). Keys move it in
+    /// <see cref="Begin(Frame, in GuiInput)"/>; <see cref="Focus"/> and a newly shown panel set it when its control is
+    /// drawn or at <see cref="End"/>, so it is read best after End.</summary>
+    public string? FocusedId => focusId;
+
+    /// <summary>When true (the default), a panel shown for the first time (not drawn in the GUI's last frame, or
+    /// after <see cref="Hidden"/>) gives the focus to its first focusable control at <see cref="End"/>, while
+    /// <see cref="KeysEnabled"/> is true: a menu opens with its first choice focused, so Enter alone takes it. Only the
+    /// first such panel with a focusable control does, in drawing order, and not in a frame where a key moved the focus
+    /// or <see cref="Focus"/> chose it. The focus ring still shows only after a key was used.</summary>
+    public bool FocusNewPanels { get; set; } = true;
+
+    /// <summary>Gives the focus to the control with this id (as <see cref="FocusedId"/> gives it) when that control is
+    /// next drawn: later in this frame, or in the next. A request no control answers by the End of the next frame is
+    /// dropped, so an unknown id does nothing. Null or "" takes the focus away now (and the keys from a text
+    /// field).</summary>
+    public void Focus(string? id)
+    {
+        if (string.IsNullOrEmpty(id))
+        {
+            requestedFocus = null;
+            focusId = null;
+            keysId = null;
+            return;
+        }
+        requestedFocus = id;
+        requestUntil = frameCount + 1;
+    }
+
+    /// <summary>Tells the GUI it was not drawn for a while: its next frame treats every panel as newly shown
+    /// (<see cref="FocusNewPanels"/>), and the focus it had is dropped.</summary>
+    public void Hidden()
+    {
+        fresh = true;
+        focusId = null;
+        keysId = null;
+        lastFocusables.Clear();
+    }
 
     // At Begin: hides the ring when the pointer moved, reads this frame's navigation keys and moves the focus.
     void BeginFocus()
     {
         focusables.Clear();
+        focusablePanels.Clear();
+        focusChosen = false;
         navigated = false;
         focusClaimed = false;
         pendingMove = 0;
@@ -90,7 +138,33 @@ public sealed partial class Gui
             if (focusId != null && !focusables.Contains(focusId))
                 focusId = null;
         }
+        if (requestedFocus != null && frameCount >= requestUntil)
+            requestedFocus = null;
+        if (FocusNewPanels && KeysEnabled && !focusChosen && requestedFocus == null)
+            FocusNewPanel();
+        fresh = false;
         (lastFocusables, focusables) = (focusables, lastFocusables);
+    }
+
+    // Gives the focus to the first focusable control of the first panel shown this frame that was not shown in the
+    // last (outside any panel: only in the first frame, or after Hidden).
+    void FocusNewPanel()
+    {
+        string? checkedPanel = null;
+        for (int i = 0; i < focusables.Count; i++)
+        {
+            string panel = focusablePanels[i];
+            if (panel == checkedPanel)
+                continue;
+            checkedPanel = panel;
+            if (fresh || (panel.Length > 0 && !lastPanelIds.Contains(panel)))
+            {
+                focusId = focusables[i];
+                if (keysId != null && keysId != focusId)
+                    keysId = null;
+                return;
+            }
+        }
     }
 
     // Moves the focus by a step through a non-empty order of controls, wrapping; from no focus, to the first or the
@@ -102,6 +176,7 @@ public sealed partial class Gui
             ? move > 0 ? order[0] : order[^1]
             : order[((at + move) % order.Count + order.Count) % order.Count];
         scrollToFocus = true;
+        focusChosen = true;
         Used();
         // A text field moved away from lets the keys go.
         if (keysId != null && keysId != focusId)
@@ -122,6 +197,16 @@ public sealed partial class Gui
     internal bool Focusable(string id, Rect rect, Press press)
     {
         focusables.Add(id);
+        focusablePanels.Add(PanelPath());
+        if (requestedFocus == id)
+        {
+            requestedFocus = null;
+            focusId = id;
+            focusChosen = true;
+            scrollToFocus = true;
+            if (keysId != null && keysId != id)
+                keysId = null;
+        }
         if (input.PointerPressed && (press.Held || press.Clicked) && focusId == id && keysId != id)
             focusId = null;
         if (focusId != id)

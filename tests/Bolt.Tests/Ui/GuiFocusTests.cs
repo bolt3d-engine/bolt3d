@@ -19,7 +19,17 @@ public sealed class GuiFocusTests
         public Rect RectA;
     }
 
+    // A GUI whose panels open with nothing focused, so the tests of moving and pressing start from no focus; the
+    // focus a newly shown panel gives its first control is tested with NewPanels().
     static GuiTesting Testing()
+    {
+        var t = NewPanels();
+        t.Gui.FocusNewPanels = false;
+        return t;
+    }
+
+    // A GUI as made, focusing the first control of a panel shown for the first time.
+    static GuiTesting NewPanels()
     {
         var t = new GuiTesting();
         t.Gui.Theme = Theme.Parse("focus-color = #ff00ff");
@@ -419,6 +429,7 @@ public sealed class GuiFocusTests
     public void A_control_scrolled_into_view_stays_inside_the_region_s_padding()
     {
         using var t = new GuiTesting();
+        t.Gui.FocusNewPanels = false;
         t.Gui.Theme = Theme.Parse("scroll.padding = 4\nscroll.ground-color = #101010\n");
         var buttons = new Dictionary<string, Rect>();
         Rect region = default;
@@ -547,5 +558,207 @@ public sealed class GuiFocusTests
         using var first = Testing();
         first.Run(Hud, Keys(Key.Down));
         Assert.False(first.Gui.WantsKeys);
+    }
+
+    [Fact]
+    public void A_panel_shown_for_the_first_time_focuses_its_first_control_without_a_ring()
+    {
+        using var t = NewPanels();
+        var m = new Menu();
+        int before = t.Fake.Quads().Count;
+        Run(t, m, None);
+        Assert.Equal("m/A", t.Gui.FocusedId);
+        Assert.False(t.Gui.WantsKeys);   // no key was used
+        before = t.Fake.Quads().Count;
+        Run(t, m, None);
+        Assert.DoesNotContain(t.Fake.Quads().Skip(before), q => q.color == Ring);   // no key used: no ring yet
+        Run(t, m, Keys(Key.Enter));
+        Assert.True(m.A);   // Enter alone takes the first choice
+        before = t.Fake.Quads().Count;
+        Run(t, m, Keys(Key.Down));
+        Assert.Equal("m/B", t.Gui.FocusedId);   // the first Down goes to the second
+        Assert.Contains(t.Fake.Quads().Skip(before), q => q.color == Ring);
+    }
+
+    [Fact]
+    public void Only_a_panel_new_this_frame_takes_the_focus()
+    {
+        using var t = NewPanels();
+        bool dialog = false;
+        string? pressed = null;
+        void Frame(GuiInput input) => t.Run(g =>
+        {
+            pressed = null;
+            using (g.Panel("title", 0, 0, 300, 50))
+                g.Label("Title");
+            using (g.Panel("menu", 0, 100, 300, 300))
+                foreach (var name in new[] { "Play", "Quit" })
+                    if (g.Button(name))
+                        pressed = name;
+            if (dialog)
+                using (g.Panel("confirm", 400, 100, 300, 200))
+                    foreach (var name in new[] { "Yes", "No" })
+                        if (g.Button(name))
+                            pressed = name;
+        }, input);
+
+        Frame(None);
+        Assert.Equal("menu/Play", t.Gui.FocusedId);   // the first new panel with a control: the title has none
+        Frame(Keys(Key.Down));
+        Assert.Equal("menu/Quit", t.Gui.FocusedId);
+        Frame(None);
+        Assert.Equal("menu/Quit", t.Gui.FocusedId);   // a panel already shown keeps its focus
+
+        dialog = true;
+        Frame(None);
+        Assert.Equal("confirm/Yes", t.Gui.FocusedId);   // a dialog opened over the menu takes it
+        Frame(Keys(Key.Enter));
+        Assert.Equal("Yes", pressed);
+
+        // Closed and opened again: new again.
+        dialog = false;
+        Frame(None);
+        Assert.Null(t.Gui.FocusedId);
+        dialog = true;
+        Frame(None);
+        Assert.Equal("confirm/Yes", t.Gui.FocusedId);
+    }
+
+    [Fact]
+    public void A_new_panel_does_not_take_the_focus_a_key_moved_in_the_same_frame()
+    {
+        using var t = NewPanels();
+        var m = new Menu();
+        Run(t, m, Keys(Key.Up));
+        Assert.Equal("m/T", t.Gui.FocusedId);
+    }
+
+    [Fact]
+    public void With_keys_off_or_FocusNewPanels_off_a_new_panel_focuses_nothing()
+    {
+        using var t = NewPanels();
+        t.Gui.KeysEnabled = false;
+        var m = new Menu();
+        Run(t, m, None);
+        Assert.Null(t.Gui.FocusedId);
+
+        using var off = NewPanels();
+        off.Gui.FocusNewPanels = false;
+        Run(off, m, None);
+        Assert.Null(off.Gui.FocusedId);
+    }
+
+    [Fact]
+    public void After_Hidden_every_panel_is_new_again()
+    {
+        using var t = NewPanels();
+        var m = new Menu();
+        Run(t, m, None);
+        Run(t, m, Keys(Key.Down));
+        Assert.Equal("m/B", t.Gui.FocusedId);
+        Run(t, m, None);
+        Assert.Equal("m/B", t.Gui.FocusedId);
+        t.Gui.Hidden();
+        Assert.Null(t.Gui.FocusedId);
+        Run(t, m, None);
+        Assert.Equal("m/A", t.Gui.FocusedId);
+    }
+
+    [Fact]
+    public void Controls_outside_panels_take_the_focus_only_in_the_first_frame()
+    {
+        using var t = NewPanels();
+        void Frame(GuiInput input) => t.Run(g =>
+        {
+            g.Button("A");
+            g.Button("B");
+        }, input);
+        Frame(None);
+        Assert.Equal("A", t.Gui.FocusedId);
+        Frame(GuiTesting.Input(new Vector2(5000, 5000), down: true, pressed: true));   // a click elsewhere drops it
+        Frame(None);
+        Assert.Null(t.Gui.FocusedId);
+    }
+
+    [Fact]
+    public void Focus_gives_the_focus_to_a_control_by_id_when_it_is_drawn()
+    {
+        using var t = Testing();
+        var m = new Menu();
+        Run(t, m, None);
+        Assert.Null(t.Gui.FocusedId);
+
+        // Asked between frames: the control takes it when drawn, and is focused in that very frame.
+        t.Gui.Focus("m/C");
+        bool checkFocused = false;
+        t.Run(g =>
+        {
+            using (g.Panel("m", 100, 100, 400, 400))
+            {
+                g.Button("A");
+                g.Button("B");
+                g.CheckBox("C", ref m.Check);
+                checkFocused = g.LastFocused;
+            }
+        });
+        Assert.True(checkFocused);
+        Assert.Equal("m/C", t.Gui.FocusedId);
+        Run(t, m, Keys(Key.Space));
+        Assert.True(m.Check);
+
+        // Asked in a frame after the control was drawn: it takes it in the next.
+        t.Run(g =>
+        {
+            using (g.Panel("m", 100, 100, 400, 400))
+            {
+                g.Button("A");
+                g.CheckBox("C", ref m.Check);
+                g.Focus("m/A");
+            }
+        });
+        Assert.Equal("m/C", t.Gui.FocusedId);
+        Run(t, m, None);
+        Assert.Equal("m/A", t.Gui.FocusedId);
+    }
+
+    [Fact]
+    public void Focus_of_an_unknown_id_is_dropped_and_an_empty_id_takes_the_focus_away()
+    {
+        using var t = Testing();
+        var m = new Menu();
+        Run(t, m, None);
+        Run(t, m, Keys(Key.Tab));
+        Assert.Equal("m/A", t.Gui.FocusedId);
+        t.Gui.Focus("m/Nothing");
+        Run(t, m, None);
+        Run(t, m, None);
+        Assert.Equal("m/A", t.Gui.FocusedId);
+        // The request was dropped: a control of that id drawn later does not take the focus.
+        t.Run(g =>
+        {
+            using (g.Panel("m", 100, 100, 400, 400))
+            {
+                g.Button("A");
+                g.Button("Nothing");
+            }
+        });
+        Assert.Equal("m/A", t.Gui.FocusedId);
+
+        t.Gui.Focus("");
+        Assert.Null(t.Gui.FocusedId);
+        Run(t, m, None);
+        Assert.Null(t.Gui.FocusedId);
+    }
+
+    [Fact]
+    public void Focus_wins_over_a_new_panel()
+    {
+        using var t = NewPanels();
+        var m = new Menu();
+        t.Gui.Focus("m/S");
+        Run(t, m, None);
+        Assert.Equal("m/S", t.Gui.FocusedId);
+        Run(t, m, Keys(Key.Right));
+        Assert.Equal(0.55f, m.Value, 0.0001f);
     }
 }

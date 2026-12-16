@@ -8,7 +8,8 @@ namespace Bolt.Blitz.SmokeTests;
 /// the test's own, driven by scripted GUI input (<see cref="WindowHost.GuiInputForTests"/>, one entry per GuiBegin, the
 /// sample's one per frame) and, for what both the program (KeyHit) and the GUI read, by keys pressed on the window's
 /// keyboard. Ruling R3: the first frame takes no input edges, so every script starts on frame 2. The title screen's
-/// focus order is the name field, Play, Options, Quit; the options screen's starts with the volume slider.</summary>
+/// focus order is the name field, Play, Options, Quit; the options screen's starts with the volume slider. Each screen
+/// opens with its first control focused (a panel shown for the first time).</summary>
 [Collection(WindowCollection.Name)]
 [Trait("Category", "Gpu")]
 public sealed class GuiSampleTests : IDisposable
@@ -75,14 +76,14 @@ public sealed class GuiSampleTests : IDisposable
 
     static GuiInput Press(GuiInput input, Key key) => input with { KeysPressed = new HashSet<Key> { key } };
 
-    /// <summary>Title: Down three times to Options, Enter (frames 2 to 5); the options screen shows from frame 6. Then
-    /// <paramref name="onOptions"/> plays from frame 7.</summary>
+    /// <summary>Title: from the name field, Down twice to Options, Enter (frames 2 to 4); the options screen shows from
+    /// frame 5, its volume slider focused. Then <paramref name="onOptions"/> plays from frame 6.</summary>
     static Func<int, WindowHost, GuiInput, GuiInput> ToOptions(Func<int, WindowHost, GuiInput, GuiInput> onOptions) =>
         (frame, host, input) => frame switch
         {
-            2 or 3 or 4 => Press(input, Key.Down),
-            5 => Press(input, Key.Enter),
-            >= 7 => onOptions(frame, host, input),
+            2 or 3 => Press(input, Key.Down),
+            4 => Press(input, Key.Enter),
+            >= 6 => onOptions(frame, host, input),
             _ => input,
         };
 
@@ -90,14 +91,13 @@ public sealed class GuiSampleTests : IDisposable
     {
         var frames = Run(ToOptions((frame, _, input) => frame switch
         {
-            7 => Press(input, Key.Down),     // the volume slider
-            8 => Press(input, Key.Left),     // a twentieth down: 0.95
-            9 => Press(input, Key.Escape),   // back to the title screen
-            11 => Press(input, Key.Up),      // from no focus, Up goes to the last control: Quit
-            12 => Press(input, Key.Enter),
+            6 => Press(input, Key.Left),     // the volume slider, a twentieth down: 0.95
+            7 => Press(input, Key.Escape),   // back to the title screen, its name field focused
+            9 => Press(input, Key.Up),       // from the first control, Up wraps to the last: Quit
+            10 => Press(input, Key.Enter),
             _ => input,
         }));
-        Assert.Equal(12, frames);
+        Assert.Equal(10, frames);
         var lines = File.ReadAllLines(Prefs);
         Assert.Contains("volume = 0.95", lines);
         Assert.Contains("name = Player", lines);
@@ -110,27 +110,27 @@ public sealed class GuiSampleTests : IDisposable
         var writes = new List<DateTime>();
         var frames = Run(ToOptions((frame, _, input) =>
         {
-            if (frame is >= 8 and <= 17)
+            if (frame is >= 7 and <= 16)
             {
                 Assert.True(File.Exists(Prefs), $"no .prefs at frame {frame}");
                 writes.Add(File.GetLastWriteTimeUtc(Prefs));
             }
             return frame switch
             {
-                18 => Press(input, Key.Escape),
-                20 => Press(input, Key.Up),
-                21 => Press(input, Key.Enter),
+                17 => Press(input, Key.Escape),
+                19 => Press(input, Key.Up),
+                20 => Press(input, Key.Enter),
                 _ => input,
             };
         }));
-        Assert.Equal(21, frames);
+        Assert.Equal(20, frames);
         Assert.Equal(10, writes.Count);
         Assert.Single(writes.Distinct());
         Assert.Contains(File.ReadAllLines(Prefs), line => line.StartsWith("volume = 1", StringComparison.Ordinal));
     }
 
-    /// <summary>Review Focus 1: the title screen quits on Escape (KeyHit), unless a text field has the keys. Frame 2 moves
-    /// the focus to the name field, frame 3's Enter gives it the keys. An Escape pressed on the window's keyboard during
+    /// <summary>Review Focus 1: the title screen quits on Escape (KeyHit), unless a text field has the keys. The name
+    /// field has the focus from frame 1 (the screen's first control); frame 2's Enter gives it the keys. An Escape pressed on the window's keyboard during
     /// frame 4 reaches the program's KeyHit and the GUI on frame 5: the field lets the keys go and the sample goes on. A
     /// second one, pressed during frame 7, quits it on frame 8.</summary>
     [Fact] public void Escape_in_a_focused_text_field_does_not_quit()
@@ -143,12 +143,7 @@ public sealed class GuiSampleTests : IDisposable
                 keyboard.Press(Key.Escape);
                 keyboard.Release(Key.Escape);
             }
-            return frame switch
-            {
-                2 => Press(input, Key.Down),
-                3 => Press(input, Key.Enter),
-                _ => input,
-            };
+            return frame == 2 ? Press(input, Key.Enter) : input;
         }, windowKeys: true);
         Assert.Equal(8, frames);
         Assert.Contains("name = Player", File.ReadAllLines(Prefs));
@@ -156,10 +151,11 @@ public sealed class GuiSampleTests : IDisposable
 
     /// <summary>Controller ruling R4: injected keys (InjectKey, which <c>bolt run --input</c> uses) reach the GUI as the
     /// window's keys do: presses, typed characters and held keys. Each key is injected during a frame's GuiBegin, so the
-    /// program and the GUI see it on the next frame. Down and Enter give the name field the keys (the caret at the end),
-    /// "x" is typed into it, then the key 1 with no character given (a <c>key</c> line of <c>--input</c>) types "1"; Escape
-    /// leaves it (the sample goes on); Down twice and Enter open the options, Down and Left set the volume, Escape
-    /// goes back; Shift held with Tab moves the focus backwards from none, to Quit, and Enter quits.</summary>
+    /// program and the GUI see it on the next frame. Enter gives the name field (focused as the screen opened) the keys
+    /// (the caret at the end), "x" is typed into it, then the key 1 with no character given (a <c>key</c> line of
+    /// <c>--input</c>) types "1"; Escape leaves it (the sample goes on); Down twice and Enter open the options, Left sets
+    /// the volume (the slider is focused as they open), Escape goes back; Shift held with Tab moves the focus backwards
+    /// from the name field, to Quit, and Enter quits.</summary>
     [Fact] public void Injected_keys_drive_the_menus()
     {
         const int EscKey = 1, Enter = 28, Down = 208, Left = 203, X = 45, One = 2, Shift = 42, Tab = 15;
@@ -172,24 +168,24 @@ public sealed class GuiSampleTests : IDisposable
         {
             switch (frame)
             {
-                case 1 or 7 or 8 or 11: Hit(host, Down); break;
-                case 2 or 9: Hit(host, Enter); break;
-                case 3: Hit(host, X, 'x'); break;
-                case 4: Hit(host, One); break;
-                case 5 or 13: Hit(host, EscKey); break;
-                case 12: Hit(host, Left); break;
-                case 15:
+                case 6 or 7: Hit(host, Down); break;
+                case 1 or 8: Hit(host, Enter); break;
+                case 2: Hit(host, X, 'x'); break;
+                case 3: Hit(host, One); break;
+                case 4 or 11: Hit(host, EscKey); break;
+                case 10: Hit(host, Left); break;
+                case 13:
                     host.InjectKey(Shift, true);
                     Hit(host, Tab);
                     break;
-                case 16:
+                case 14:
                     host.InjectKey(Shift, false);
                     Hit(host, Enter);
                     break;
             }
             return input;
         }, windowKeys: true);
-        Assert.Equal(17, frames);
+        Assert.Equal(15, frames);
         var lines = File.ReadAllLines(Prefs);
         Assert.Contains("name = Playerx1", lines);
         Assert.Contains("volume = 0.95", lines);
@@ -218,27 +214,22 @@ public sealed class GuiSampleTests : IDisposable
                 host.InjectKey(1, true);
                 host.InjectKey(1, false);
             }
-            return frame switch
-            {
-                2 => Press(input, Key.Down),
-                3 => Press(input, Key.Enter),
-                _ => input,
-            };
+            return frame == 2 ? Press(input, Key.Enter) : input;
         }, windowKeys: true, setup: h => EscapeInsideGuiBegin(h, 5));
         Assert.Equal(8, frames);
     }
 
-    /// <summary>Final review: an Escape taken as GuiBack() by the options screen in frame 8 (back to the title) is read by
-    /// the program's KeyHit in frame 9, on the title screen, where it would quit: GuiWantsKeys() is 1 because the program
-    /// took the GUI's Back. Up and Enter on Quit then end it in frame 12.</summary>
+    /// <summary>Final review: an Escape taken as GuiBack() by the options screen in frame 7 (back to the title) is read by
+    /// the program's KeyHit in frame 8, on the title screen, where it would quit: GuiWantsKeys() is 1 because the program
+    /// took the GUI's Back. Up (from the name field, to Quit) and Enter then end it in frame 11.</summary>
     [Fact] public void An_Escape_taken_as_GuiBack_inside_GuiBegin_does_not_also_quit()
     {
         var frames = Run(ToOptions((frame, _, input) => frame switch
         {
-            11 => Press(input, Key.Up),
-            12 => Press(input, Key.Enter),
+            10 => Press(input, Key.Up),
+            11 => Press(input, Key.Enter),
             _ => input,
-        }), windowKeys: true, setup: h => EscapeInsideGuiBegin(h, 8));
-        Assert.Equal(12, frames);
+        }), windowKeys: true, setup: h => EscapeInsideGuiBegin(h, 7));
+        Assert.Equal(11, frames);
     }
 }

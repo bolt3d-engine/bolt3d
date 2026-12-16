@@ -45,6 +45,10 @@ internal sealed class GuiState : IDisposable
     /// without GuiBegin has passed (<see cref="Shown"/>).</summary>
     public bool WantsKeys(Gui gui) => Shown && (gui.WantsKeys || (InFrame ? backTakenBefore : backTaken));
 
+    /// <summary>GuiFocused$: the id of the GUI's focused control, or "" when none, or when the GUI was not drawn in the
+    /// last frame (<see cref="Shown"/>) and no frame of it is open.</summary>
+    public string Focused(Gui gui) => Shown || InFrame ? gui.FocusedId ?? "" : "";
+
     /// <summary>GuiWantsMouse: the GUI's <see cref="Gui.WantsMouse"/> at the last GuiEnd, while <see cref="Shown"/>.</summary>
     public bool WantsMouse(Gui gui) => Shown && gui.WantsMouse;
 
@@ -231,7 +235,8 @@ internal sealed class GuiState : IDisposable
     /// back buffer, over what is drawn there (a 3D program's RenderWorld included). Input is read first: it is a pump
     /// point, which may present. A GUI that has just appeared (no GuiBegin in this frame or the one before it; the first
     /// of the run too) takes no edges, only what is held: the Escape that opened a pause menu is not its Back, and the
-    /// click that opened it presses nothing under the pointer.</summary>
+    /// click that opened it presses nothing under the pointer. Its panels are all newly shown (<see cref="Gui.Hidden"/>):
+    /// the focus it had frames ago is dropped, and with GuiKeys on its first panel's first control takes the focus.</summary>
     public void Begin(BlitzRuntime runtime)
     {
         CompleteReplay();
@@ -239,6 +244,8 @@ internal sealed class GuiState : IDisposable
         CheckNoFrame();
         var input = runtime.Host.ReadGuiInput();
         if (!begunThisFrame && !begunLastFrame)
+        {
+            current.Hidden();   // its panels are all new: the first one's first control takes the focus
             input = input with
             {
                 PointerPressed = false,
@@ -248,6 +255,7 @@ internal sealed class GuiState : IDisposable
                 KeysPressed = noKeys,
                 PadPressed = noPadButtons,
             };
+        }
         begunThisFrame = true;
         backTakenBefore = backTaken;
         backTaken = false;
