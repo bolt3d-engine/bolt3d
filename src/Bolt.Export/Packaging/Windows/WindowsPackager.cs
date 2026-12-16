@@ -105,13 +105,13 @@ public sealed class WindowsPackager : IAppPackager
                 }
             }
             log.Report($"dotnet publish, {(request.Kind == AppKind.Native ? "native" : "with .NET inside")}, {rid}");
-            var built = await ToolProcess.RunCheckedAsync(project.Dotnet, PublishArguments(projectFile, request.Kind, rid, publish, staging, ico),
+            var built = await ToolProcess.RunCheckedAsync(project.Dotnet, PublishArguments(projectFile, request.Kind, rid, publish, staging, ico, AssemblyName(project.Settings.Name)),
                 "dotnet publish failed", ct, project.Folder, BuildEnvironment(project)).ConfigureAwait(false);
             foreach (var advisory in AppPublish.Advisories(built)) log.Report("warning: " + advisory);
 
             var next = Path.Combine(staging, "app");
             log.Report("making " + Path.GetFileName(app));
-            Assemble(project, request.Kind, rid, publish, next, FileName(project.Settings.Name) + ".exe");
+            Assemble(project, request.Kind, rid, publish, next, FileName(project.Settings.Name) + ".exe", AssemblyName(project.Settings.Name) + ".exe");
 
             AppPublish.RefuseIfNotOurs(app, IsOurs);
             // Windows keeps a running program's files from being moved: the game, or a file of it open elsewhere.
@@ -131,11 +131,23 @@ public sealed class WindowsPackager : IAppPackager
         return app;
     }
 
-    /// <summary>The arguments of <c>dotnet publish</c>: the shared ones, a Windows program, and the icon if there is one.</summary>
-    internal static List<string> PublishArguments(string projectFile, AppKind kind, string rid, string publish, string staging, string? ico)
+    /// <summary>The assembly's name for a game called <paramref name="name"/>: its file name when that is made of letters,
+    /// digits, spaces and <c>- _ .</c> (the executable's version information then says <c>Cargo Hill.dll</c> as its
+    /// original file name, not <c>Game.dll</c>), else <c>Game</c>: other characters are not safe in an assembly's name.</summary>
+    internal static string AssemblyName(string name)
+    {
+        var file = FileName(name);
+        return file.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.') ? file : "Game";
+    }
+
+    /// <summary>The arguments of <c>dotnet publish</c>: the shared ones, a Windows program, the icon if there is one and,
+    /// when <paramref name="assemblyName"/> is given, the assembly's name.</summary>
+    internal static List<string> PublishArguments(string projectFile, AppKind kind, string rid, string publish, string staging, string? ico,
+        string? assemblyName = null)
     {
         var arguments = AppPublish.PublishArguments(projectFile, kind, rid, publish, staging);
         arguments.Add("-p:OutputType=WinExe");
+        if (assemblyName is not null && assemblyName != "Game") arguments.Add("-p:AssemblyName=" + AppPublish.MsBuildEscape(assemblyName));
         if (ico is not null) arguments.Add("-p:ApplicationIcon=" + AppPublish.MsBuildEscape(ico));
         return arguments;
     }
@@ -154,15 +166,15 @@ public sealed class WindowsPackager : IAppPackager
         return environment;
     }
 
-    static void Assemble(ExportProject project, AppKind kind, string rid, string publish, string app, string executable)
+    static void Assemble(ExportProject project, AppKind kind, string rid, string publish, string app, string executable, string built)
     {
         Directory.CreateDirectory(app);
-        if (!File.Exists(Path.Combine(publish, "Game.exe"))) throw new ExportException("dotnet publish made no executable Game.exe.");
+        if (!File.Exists(Path.Combine(publish, built))) throw new ExportException($"dotnet publish made no executable {built}.");
         foreach (var file in Directory.EnumerateFiles(publish, "*", SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(publish, file);
             if (AppPublish.IsSymbols(relative)) continue;
-            var target = Path.Combine(app, relative.Equals("Game.exe", StringComparison.OrdinalIgnoreCase) ? executable : relative);
+            var target = Path.Combine(app, relative.Equals(built, StringComparison.OrdinalIgnoreCase) ? executable : relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }

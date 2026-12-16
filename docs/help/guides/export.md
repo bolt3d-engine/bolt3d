@@ -33,7 +33,7 @@ A native Linux app runs on the Linux version it was made on and on newer ones. E
 
 ## What to install
 
-The first export needs tools that Bolt fetches for you: Microsoft's .NET SDK, about 250 MB, if the computer has none, and packages for the kind of app, 50 to 100 MB more. When they are missing, the export window's button reads **Download** and says what it will fetch. The tools go into Bolt's own folder, and the computer's own .NET is not changed. After that, exporting works without the internet.
+The first export needs tools that Bolt fetches for you: Microsoft's .NET SDK, about 300 MB, if the computer has none, and packages for the kind of app, 50 to 100 MB more. When they are missing, the export window's button reads **Download** and says what it will fetch. The tools go into Bolt's own folder, and the computer's own .NET is not changed. After that, exporting works without the internet.
 
 From a terminal, `bolt export --get-tools` fetches them, or `bolt export --get-tools --dotnet-inside` for the other kind.
 

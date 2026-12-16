@@ -41,9 +41,20 @@ public static class FixedPaths
     /// programs join names with or skip in <c>ReadDir</c>, is not.</summary>
     internal static bool IsFixed(string text)
     {
+        var drive = text.Length >= 3 && char.IsAsciiLetter(text[0]) && text[1] == ':' && text[2] is '/' or '\\';
+        if (!(StartsOutside(text) || drive)) return false;
+        // Text that cannot be a file name on Windows (a key row such as "\ZXCVBNM,./", a question) is not a path.
+        return !CannotBeAPath(drive ? text[2..] : text);
+    }
+
+    static bool StartsOutside(string text)
+    {
         if (text.StartsWith("../", StringComparison.Ordinal) || text.StartsWith("..\\", StringComparison.Ordinal)) return true;
         if (text.Length >= 2 && text[0] is '/' or '\\' && char.IsAsciiLetterOrDigit(text[1])) return true;
-        if (text.Length >= 2 && text[0] is '\\' && text[1] is '\\') return true;
-        return text.Length >= 3 && char.IsAsciiLetter(text[0]) && text[1] == ':' && text[2] is '/' or '\\';
+        return text.Length >= 2 && text[0] is '\\' && text[1] is '\\';
     }
+
+    /// <summary>Whether the text has a character no file name has on Windows (<c>: &lt; &gt; " | ? *</c>, control
+    /// characters) or a comma, which a path in a program hardly ever has.</summary>
+    static bool CannotBeAPath(string text) => text.Any(c => c is ':' or '<' or '>' or '"' or '|' or '?' or '*' or ',' || char.IsControl(c));
 }
