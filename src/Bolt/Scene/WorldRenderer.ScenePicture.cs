@@ -57,7 +57,7 @@ internal sealed partial class WorldRenderer
 
     /// <summary>
     /// The end of a camera pass that <see cref="CameraEntity.NeedsScenePicture"/>, after its other items were drawn
-    /// into the frame's target. First the items that show the scene texture: the target's colour is copied into the
+    /// into the frame's target. First <see cref="CameraPass.SceneItems"/>: the target's colour is copied into the
     /// picture once, the scene texture shows that copy while they are drawn into the target itself (so they get its
     /// depth and, in an antialiased render, its samples), and nothing of it afterwards. Then, for a camera with camera
     /// effects and not in a cube-map render, <see cref="AfterPass"/> between <see cref="ScenePicture.Begin"/> and

@@ -309,8 +309,8 @@ internal sealed partial class WorldRenderer
     void DrawItems(Frame frame, CameraPass pass) => DrawItems(frame, pass.Items, batch: true);
 
     /// <summary>Draws <paramref name="items"/> in order. Without <paramref name="batch"/> each item is drawn by itself:
-    /// so are the items that show the scene texture (<see cref="CameraPass.SceneItems"/>), which are a group of their
-    /// own after the pass's items and read the copy of the scene.</summary>
+    /// so are the items drawn after the copy of the scene (<see cref="CameraPass.SceneItems"/>), some of which read
+    /// it.</summary>
     void DrawItems(Frame frame, IReadOnlyList<DrawItem> items, bool batch = false)
     {
         var together = batch && _world.InstanceGroupCount > 0 && _instances.Begin(items);
