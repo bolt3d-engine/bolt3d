@@ -196,6 +196,22 @@ public static class GuiCommands
         return 1;
     }
 
+    /// <summary>GuiFocused$(): the id of the control that has the keys' focus, "" when none: its text within the ids of
+    /// the panels around it, joined by <c>/</c> (<c>"levels/Level 3"</c>), with <c>#2</c>, <c>#3</c> after the same
+    /// text again in one frame and any <c>##</c> part of the text kept. A panel shown for the first time gives its first
+    /// control the focus at its GuiEnd (with GuiKeys on), and the keys move it at GuiBegin, so read it after GuiEnd for
+    /// the frame just drawn. "" once a frame without GuiBegin has passed.</summary>
+    [BlitzCommand] public static string GuiFocused(BlitzRuntime runtime)
+    {
+        var state = State(runtime);
+        return state.Focused(state.Of(runtime));
+    }
+
+    /// <summary>GuiFocus id$: gives the focus to the control with that id (as GuiFocused$() gives it) when it is next
+    /// drawn: later in this frame or in the next. An id no control has by then is let go of without an error, as a
+    /// control that is not drawn is; "" takes the focus away.</summary>
+    [BlitzCommand] public static void GuiFocus(BlitzRuntime runtime, string id) => State(runtime).Of(runtime).Focus(id);
+
     // ----- looks -----
 
     /// <summary>GuiTheme name$: the GUI's theme: <c>"dark"</c> (the default) or <c>"light"</c>, or a theme file of

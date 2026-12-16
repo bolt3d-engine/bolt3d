@@ -1249,10 +1249,10 @@ first such call. `bolt check program.bb` lists them in advance. The full list is
 
 ## Commands Blitz3D does not have
 
-Bolt has 173 commands of its own. The 61 for physics are described above, under
+Bolt has 175 commands of its own. The 61 for physics are described above, under
 [Added commands: physics (3D)](#added-commands-physics-3d) and [(2D)](#added-commands-physics-2d); this section
-describes the other 112 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
-three that name the system, the seven for saved settings, 27 for a GUI, 14 for maths and
+describes the other 114 (50 for pictures and lighting, five for sound effects, `GetCameraZoom`, `ExitCode`, the
+three that name the system, the seven for saved settings, 29 for a GUI, 14 for maths and
 four for tweaks), and two of Blitz3D's commands that are given something more (`MoveEntity` an optional
 origin, `TextureCoords` the values 2 and 3). Blitz3D users bolted these things on with add-on libraries;
 here they are part of the engine. They are building blocks: there is no ready-made water object, but water, mirrors,
@@ -1578,7 +1578,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   Controls: **`GuiLabel`**, **`GuiButton(text$)`** (1 in the frame it is pressed), **`GuiCheckBox(text$, value)`**,
   **`GuiSlider#(text$, value#, min#, max#)`** and **`GuiTextField$(text$, value$)`** (the new value), **`GuiProgress`**,
   **`GuiSpinner`**, **`GuiImage`**, **`GuiAnimImage`**. Input: **`GuiWantsMouse()`**, **`GuiWantsKeys()`**,
-  **`GuiKeys on`**, **`GuiBack()`**. Looks: **`GuiTheme name$`** (`"dark"`, `"light"` or a theme file) and
+  **`GuiKeys on`**, **`GuiBack()`**, **`GuiFocused$()`**, **`GuiFocus id$`**. Looks: **`GuiTheme name$`** (`"dark"`, `"light"` or a theme file) and
   **`GuiStyle key$, value$`**. Each takes an optional last `class$` for the theme. Sizes are GUI units, pixels of a
   720-pixel-high picture, scaled up with `GraphicsHeight()` and never down; the mouse is where `MouseX`/`MouseY` say.
 - **Input.** Keys and the gamepad move between controls unless `GuiKeys 0` (a HUD over gameplay). The GUI never
@@ -1587,6 +1587,15 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   frame without one, and the run's first) takes no clicks, key presses or typing in that frame, and
   `GuiWantsKeys()`/`GuiWantsMouse()` give 0 until its first `GuiEnd`. `bolt run --input` drives it (`key` lines,
   whose letter, digit and space keys also type, and `type` lines).
+- **Focus.** With `GuiKeys 1`, a panel shown for the first time (not drawn in the last frame; every panel of a GUI
+  that has just appeared) gives its first control the focus at `GuiEnd`: the first such panel in drawing order that
+  has a control, unless a key moved the focus or `GuiFocus` gave it in that frame. So a menu opens on its first choice
+  and Enter alone takes it. The focus ring still shows only after a key was used, until the pointer moves.
+  `GuiFocused$()` gives the focused control's id, `""` when none (and once a frame without `GuiBegin` has passed):
+  its text after the ids of the panels around it, joined by `/` (`"options/audio/Volume"`), with `#2`, `#3` for the
+  same text again in a frame and any `##` part kept. `GuiFocus id$` gives that control the focus when it is next
+  drawn, this frame or the next; an id no control has by then is let go of without an error, and `""` takes the focus
+  away. Both need a window.
 - **Errors** stop the program: `Gui commands need GuiBegin first`, `GuiBegin without GuiEnd` (also at `Flip`),
   `GuiEnd without GuiBegin`, `GuiPanel "<id>" is not closed`, `GuiEndRow without GuiRow` and
   `GuiEndRow, but GuiPanel "<id>" is open` (the same for each end command), `GuiPanel needs an id`,

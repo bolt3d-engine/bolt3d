@@ -128,6 +128,53 @@ public sealed class GuiControlTests
         Assert.Equal(expected, Run(source, null));
     }
 
+    /// <summary>GuiFocused$() and GuiFocus: the panel opens on its first control (frame 1); Down moves to the second
+    /// (2) and Enter presses it (3); GuiFocus before GuiBegin focuses "C" in that frame (4); a frame without the GUI
+    /// keeps the last answer (5); the GUI shown again after it gives "" before its GuiBegin and opens on its first
+    /// control again (6).</summary>
+    [Fact] public void GuiFocused_follows_a_new_panel_the_keys_and_GuiFocus()
+    {
+        var source = Header + """
+            Print "[" + GuiFocused$() + "]"
+            For frame = 1 To 6
+                Cls
+                If frame = 4 Then GuiFocus "p/C"
+                If frame = 6 Then Print "[" + GuiFocused$() + "]"
+                If frame <> 5
+                    GuiBegin
+                    GuiPanel "p", 0, 0, 400, 300
+                    a = GuiButton("A") : b = GuiButton("B") : c = GuiButton("C")
+                    GuiEndPanel
+                    GuiEnd
+                EndIf
+                Print "[" + GuiFocused$() + "] " + a + b + c
+                Flip
+            Next
+            """;
+        var output = Run(source, Script((frame, input) => frame switch
+        {
+            2 => input with { KeysPressed = new HashSet<Key> { Key.Down } },
+            3 => input with { KeysPressed = new HashSet<Key> { Key.Enter } },
+            _ => input,
+        }));
+        Assert.Equal("[]\n[p/A] 000\n[p/B] 000\n[p/B] 010\n[p/C] 000\n[p/C] 000\n[]\n[p/A] 000\n", output);
+    }
+
+    /// <summary>With GuiKeys 0 a new panel focuses nothing.</summary>
+    [Fact] public void With_GuiKeys_0_a_new_panel_focuses_nothing()
+    {
+        var source = Header + """
+            GuiKeys 0
+            GuiBegin
+            GuiPanel "p", 0, 0, 400, 300
+            a = GuiButton("A")
+            GuiEndPanel
+            GuiEnd
+            Print "[" + GuiFocused$() + "]"
+            """;
+        Assert.Equal("[]\n", Run(source, null));
+    }
+
     /// <summary>Wheel notches injected while the real mouse is ignored (as <c>bolt run --input</c>'s <c>wheel</c> lines
     /// are) scroll a GuiScroll under the pointer: injected during frame 2's GuiBegin, they reach frame 3.</summary>
     [Fact] public void An_injected_wheel_scrolls_a_GuiScroll()

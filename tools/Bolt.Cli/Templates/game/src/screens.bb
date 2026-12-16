@@ -1,7 +1,8 @@
 ; screens.bb - one update function per state: it reads the keys, changes state, and draws the frame.
 ;
 ; The menus use Bolt's GUI: each frame a screen draws its panels between GuiBegin and GuiEnd, and a button answers in
-; the frame it is pressed. Up and Down move between the controls, Enter presses, and GuiBack() is Esc.
+; the frame it is pressed. Each screen opens with its first control focused, Up and Down move between the controls,
+; Enter presses, and GuiBack() is Esc.
 
 Global LoadStep
 

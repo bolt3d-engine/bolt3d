@@ -140,6 +140,13 @@ while (window.IsOpen)
   sees the same keys and mouse.
 - Only keys and the pad give a button, check box or slider the focus. Clicking one clears the focus, so a HUD button
   clicked once is not pressed again by the player's Space; clicking a text field gives it the focus and the keys.
+- A panel shown for the first time (its id not among the last frame's panels) gives its first focusable control the
+  focus at `End`, while `KeysEnabled` and `FocusNewPanels` (the default) are true: the first such panel in drawing
+  order, and not in a frame where a key moved the focus or `Focus` gave it. `Hidden()` tells the GUI it was not drawn
+  for a while: the next frame's panels all count as new, and the old focus is dropped (the Blitz `GuiBegin` calls it
+  for a GUI that reappears; the tweaks overlay sets `FocusNewPanels = false`). It does not show the ring, which still
+  needs a key. `FocusedId` is the focused control's id (or null); `Focus(id)` gives that control the focus when it is
+  next drawn, this frame or the next (an id no control answers by then is dropped), and `Focus(null)` takes it away.
 - `WantsMouse` and `WantsKeys` describe the last `End`. `WantsMouse`: the pointer was over a panel, an interactive
   control (a button, check box, slider or text field) or a scroll region, or held a press on a control; labels,
   progress bars, images and spinners outside a panel are click-through, as a HUD needs. `WantsKeys`: a text field had
