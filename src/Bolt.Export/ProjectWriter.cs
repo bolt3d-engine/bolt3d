@@ -70,6 +70,8 @@ public static class ProjectWriter
                 <RootNamespace>BoltGame</RootNamespace>
                 <Product>{Xml(settings.Name)}</Product>
                 <AssemblyTitle>{Xml(settings.Name)}</AssemblyTitle>
+                <Company>{Xml(settings.Name)}</Company>
+                <Copyright>Copyright © {Xml(settings.Name)}</Copyright>
                 <Version>{Xml(settings.Version)}</Version>
                 <Nullable>disable</Nullable>
                 <ImplicitUsings>disable</ImplicitUsings>

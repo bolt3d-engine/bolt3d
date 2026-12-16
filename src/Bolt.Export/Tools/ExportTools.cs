@@ -46,13 +46,13 @@ public static class ExportTools
         Path.Combine(PackagesFolder(toolsFolder), $".ready-{sdkVersion}-{(kind == AppKind.Native ? "native" : "dotnet-inside")}-{runtime}");
 
     /// <summary>What exporting <paramref name="kind"/> for <paramref name="runtime"/> must download first, as one phrase
-    /// ("Microsoft's .NET 10.0 SDK (about 250 MB to download), and ..."); null when <paramref name="sdk"/> is there and
+    /// ("Microsoft's .NET 10.0 SDK (about 300 MB to download), and ..."); null when <paramref name="sdk"/> is there and
     /// its packages were fetched.</summary>
     public static string? ToDownload(DotnetSdk? sdk, string toolsFolder, AppKind kind, string runtime)
     {
         if (sdk is not null && File.Exists(PackagesMarker(toolsFolder, sdk.Version, kind, runtime))) return null;
         var what = new List<string>();
-        if (sdk is null) what.Add("Microsoft's .NET 10.0 SDK (about 250 MB to download)");
+        if (sdk is null) what.Add("Microsoft's .NET 10.0 SDK (about 300 MB to download)");
         what.Add(kind == AppKind.Native
             ? $"the native compiler's packages for {runtime} from nuget.org (about 100 MB)"
             : $"the .NET runtime packages for {runtime} from nuget.org (about 50 MB)");

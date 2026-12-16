@@ -217,7 +217,7 @@ get_dotnet() {
             return 0
         fi
     done
-    step "Downloading the .NET $channel SDK from Microsoft (about 250 MB)"
+    step "Downloading the .NET $channel SDK from Microsoft (about 300 MB)"
     download "$DOTNET_INSTALL_SCRIPT" "$WORK/dotnet-install.sh" || die "Could not download Microsoft's .NET install script."
     bash "$WORK/dotnet-install.sh" --channel "$channel" --architecture "$ARCH" --install-dir "$DATA/dotnet" --no-path >"$WORK/dotnet.log" 2>&1 ||
         { tail -n 20 "$WORK/dotnet.log" >&2; die "Could not install the .NET SDK."; }
