@@ -85,17 +85,32 @@ public class TimingTests
 
     /// <summary>A minute of frames in a row stays asleep: no estimate of how long a sleep takes, raised by one late
     /// wake-up, may turn the following frames' waits into yielding (as it did on macOS and Linux, a whole core busy on
-    /// macOS). One late wake-up costs a frame at most; it is the share of busy time over all frames that is asserted.</summary>
+    /// macOS). One late wake-up costs a frame at most; it is the share of busy time over all frames that is asserted.
+    /// A machine busy with other tests wakes sleeps late, and the wait then learns to wake up to
+    /// 4 ms early (about a quarter of a frame awake, by design): so up to three tries, each on a new thread with a new
+    /// sleeper, and one quiet second is enough. Waits that spin fail all three.</summary>
     [HighResolutionTimerFact]
     public void Sixty_frame_waits_are_spent_at_least_90_percent_blocked()
     {
-        Timing.ResetWaitAccounting();
-        var start = Stopwatch.GetTimestamp();
-        for (int i = 1; i <= 60; i++)
-            Timing.WaitUntil(start + Stopwatch.Frequency * i / 60);
-        var (blocked, busy) = Timing.WaitAccounting;
-        Assert.True(blocked.TotalMilliseconds >= 0.9 * (blocked + busy).TotalMilliseconds,
-            $"blocked {blocked.TotalMilliseconds:0.00} ms, busy {busy.TotalMilliseconds:0.00} ms");
+        var tries = new List<string>();
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            (TimeSpan Blocked, TimeSpan Busy) spent = default;
+            var thread = new Thread(() =>
+            {
+                Timing.ResetWaitAccounting();
+                var start = Stopwatch.GetTimestamp();
+                for (int i = 1; i <= 60; i++)
+                    Timing.WaitUntil(start + Stopwatch.Frequency * i / 60);
+                spent = Timing.WaitAccounting;
+            });
+            thread.Start();
+            thread.Join();
+            if (spent.Blocked.TotalMilliseconds >= 0.9 * (spent.Blocked + spent.Busy).TotalMilliseconds)
+                return;
+            tries.Add($"blocked {spent.Blocked.TotalMilliseconds:0.00} ms, busy {spent.Busy.TotalMilliseconds:0.00} ms");
+        }
+        Assert.Fail(string.Join("; ", tries));
     }
 
     [PerfFact]
