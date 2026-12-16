@@ -283,8 +283,10 @@ events are raised on the window's thread while it processes events: in `window.P
 rethrown from the next `PumpEvents` or frame end. The same holds for `Window.Resized`.
 
 **Timing.** `Timing.WaitUntil(timestamp)` and `Timing.Wait(duration)` wait accurately without keeping a core busy (a
-high-resolution timer on Windows 10 1803 and later, else `Thread.Sleep` followed by a short spin). `window.TargetFps`
-uses them.
+high-resolution timer on Windows 10 1803 and later, `nanosleep` on macOS and Linux, else `Thread.Sleep`; then a short
+spin). `window.TargetFps` uses them. On macOS a process the system treats as a background one (a launchd agent with
+`ProcessType` Background, such as a job runner, with the screen locked) has its timers delayed by up to 200 ms, so its
+frames run late; started as an application (or under `taskpolicy -a`) they are on time.
 
 **Window placement and content scale.** `new Window(w, h, title, visible: false)` creates the window hidden, so it can be
 sized and placed before `IsVisible = true`. `SetClientSize(width, height)` sets the client area in physical pixels on
