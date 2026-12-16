@@ -2,14 +2,24 @@ using System.Diagnostics;
 
 namespace Bolt.Tests;
 
-/// <summary>A fact about waiting on the high-resolution timer: skipped, with the reason, where the system has none
-/// (before Windows 10 1803, or not Windows); the Thread.Sleep fallback has its own test.</summary>
+/// <summary>A fact about waiting on the high-resolution timer (Windows 10 1803 or later) or nanosleep (macOS, Linux):
+/// skipped, with the reason, where the system has neither; the Thread.Sleep fallback has its own test.</summary>
 public sealed class HighResolutionTimerFactAttribute : FactAttribute
 {
     public HighResolutionTimerFactAttribute()
     {
         if (!Timing.HasHighResolutionTimer)
-            Skip = "no high-resolution waitable timer on this system (Windows 10 1803 or later): waits use the Thread.Sleep fallback";
+            Skip = "no high-resolution timer on this system (Windows 10 1803 or later, macOS, Linux): waits use the Thread.Sleep fallback";
+    }
+}
+
+/// <summary>A fact about the Windows waitable timer itself (thread priorities read through kernel32).</summary>
+public sealed class WindowsTimerFactAttribute : FactAttribute
+{
+    public WindowsTimerFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows() || !Timing.HasHighResolutionTimer)
+            Skip = "about the Windows high-resolution waitable timer (Windows 10 1803 or later)";
     }
 }
 
@@ -28,7 +38,7 @@ public class TimingTests
         Assert.Equal((TimeSpan.Zero, TimeSpan.Zero), Timing.WaitAccounting);
     }
 
-    [HighResolutionTimerFact]
+    [WindowsTimerFact]
     public void A_thread_is_raised_above_normal_while_it_sleeps_on_the_timer_and_put_back_when_it_wakes()
     {
         // Read from Windows itself: .NET's Thread.Priority only reports what was set through it.
@@ -68,6 +78,21 @@ public class TimingTests
         var due = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 15 / 1000;
         Timing.WaitUntil(due);
         Assert.True(Stopwatch.GetTimestamp() >= due);
+        var (blocked, busy) = Timing.WaitAccounting;
+        Assert.True(blocked.TotalMilliseconds >= 0.9 * (blocked + busy).TotalMilliseconds,
+            $"blocked {blocked.TotalMilliseconds:0.00} ms, busy {busy.TotalMilliseconds:0.00} ms");
+    }
+
+    /// <summary>A minute of frames in a row stays asleep: no estimate of how long a sleep takes, raised by one late
+    /// wake-up, may turn the following frames' waits into yielding (as it did on macOS and Linux, a whole core busy on
+    /// macOS). One late wake-up costs a frame at most; it is the share of busy time over all frames that is asserted.</summary>
+    [HighResolutionTimerFact]
+    public void Sixty_frame_waits_are_spent_at_least_90_percent_blocked()
+    {
+        Timing.ResetWaitAccounting();
+        var start = Stopwatch.GetTimestamp();
+        for (int i = 1; i <= 60; i++)
+            Timing.WaitUntil(start + Stopwatch.Frequency * i / 60);
         var (blocked, busy) = Timing.WaitAccounting;
         Assert.True(blocked.TotalMilliseconds >= 0.9 * (blocked + busy).TotalMilliseconds,
             $"blocked {blocked.TotalMilliseconds:0.00} ms, busy {busy.TotalMilliseconds:0.00} ms");
