@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -108,7 +109,7 @@ public sealed class BundledExamplesTests(BundledExamples examples, ITestOutputHe
 
     /// <summary>compile-errors.txt: "Name | line:column Blitz3D's message | line:column Bolt's message"; # comments.</summary>
     static IReadOnlyList<CompileError> AllowedCompileErrors([CallerFilePath] string thisFile = "") =>
-        File.ReadAllLines(Path.Combine(Path.GetDirectoryName(thisFile)!, "BundledExamples", "compile-errors.txt"))
+        File.ReadAllLines(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "BundledExamples", "compile-errors.txt"))
             .Where(line => line.Trim().Length > 0 && !line.TrimStart().StartsWith('#'))
             .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
             .Select(p => new CompileError(p[0], int.Parse(p[1].Split(':')[0]), p[1], p[2]))

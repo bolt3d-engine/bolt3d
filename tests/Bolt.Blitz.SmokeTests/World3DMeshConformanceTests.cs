@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Bolt.Blitz.Oracle;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -17,7 +18,7 @@ public sealed class World3DMeshConformanceTests
 {
     static void Check(string name, string[]? loose = null, [CallerFilePath] string thisFile = "")
     {
-        var folder = Path.Combine(Path.GetDirectoryName(thisFile)!, "World3DMesh");
+        var folder = Path.Combine(RepositoryFolders.SourceFolder(thisFile), "World3DMesh");
         var source = File.ReadAllText(Path.Combine(folder, name + ".bb")).ReplaceLineEndings("\n");
         var expectedPath = Path.Combine(folder, name + ".txt");
         if (Environment.GetEnvironmentVariable("BOLT_RECORD_ORACLE") == "1")

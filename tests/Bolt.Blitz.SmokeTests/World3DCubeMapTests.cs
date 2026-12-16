@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Bolt.SmokeTests;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -15,7 +16,7 @@ namespace Bolt.Blitz.SmokeTests;
 [Trait("Category", "Gpu")]
 public sealed class World3DCubeMapTests
 {
-    static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(Path.GetDirectoryName(thisFile)!, "World3DCubeMap");
+    static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(RepositoryFolders.SourceFolder(thisFile), "World3DCubeMap");
 
     static string[] Lines(string output) => output.TrimEnd('\n').Split('\n');
 

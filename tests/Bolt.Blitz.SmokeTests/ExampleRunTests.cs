@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bolt.Audio;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -35,7 +36,7 @@ public sealed class ExampleRunTests(ITestOutputHelper log)
     const int Esc = 1, Space = 57, KeyA = 30, KeyS = 31, KeyI = 23;
 
     static string SamplesDir([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz"));
+        Path.GetFullPath(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "..", "..", "samples", "blitz"));
 
     /// <summary>Runs the program under samples/blitz. It draws <paramref name="frames"/> frames; then each key of
     /// <paramref name="keysThenEsc"/> is pressed and released in a frame of its own, then Esc. Returns the host (for the

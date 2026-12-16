@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Bolt.Audio;
 using Bolt.SmokeTests;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -28,7 +29,7 @@ public sealed class IslandTests(ITestOutputHelper log)
     static readonly int[] StopHalfSeconds = [4, 21, 52, 79, 115, 148, 194];
     const int TourEndHalfSeconds = 198;
 
-    static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
+    static string Here([CallerFilePath] string thisFile = "") => RepositoryFolders.SourceFolder(thisFile);
 
     static string IslandFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "island"));
 

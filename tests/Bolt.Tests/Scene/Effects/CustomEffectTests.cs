@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using Bolt.Graphics.Gpu;
 using Bolt.Scene;
+using Bolt.Testing;
 
 namespace Bolt.Tests.Scene.Effects;
 
@@ -843,7 +844,7 @@ public sealed class CustomEffectTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.DoesNotContain(((char)0xFEFF).ToString(), System.IO.File.ReadAllText(Path.Combine(SourceFolder(), "CustomEffectSource.cs")), StringComparison.Ordinal);
 
     static string SourceFolder([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "..", "src", "Bolt", "Scene", "Effects"));
+        Path.GetFullPath(Path.Combine(RepositoryFolders.SourceFolder(here), "..", "..", "..", "..", "src", "Bolt", "Scene", "Effects"));
 
     [Fact]
     public void A_carriage_return_and_line_feed_ends_a_line_and_the_driver_gets_a_line_feed()

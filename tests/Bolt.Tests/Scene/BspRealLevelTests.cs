@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Bolt.Scene;
 using Bolt.Scene.Loading;
+using Bolt.Testing;
 
 namespace Bolt.Tests.Scene;
 
@@ -41,7 +42,7 @@ public sealed class BspRealLevelTests
     const float PlayerFeet = 24;
 
     static string LevelPath([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "..", "samples", "blitz", "level",
+        Path.GetFullPath(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "..", "..", "..", "samples", "blitz", "level",
             "media", "oa_dm1", "oa_dm1.bsp"));
 
     /// <summary>Quake (x, y, z) is Bolt (-y, z, x).</summary>

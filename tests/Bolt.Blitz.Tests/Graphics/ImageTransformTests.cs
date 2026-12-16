@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.Tests.Graphics;
 
@@ -10,7 +11,7 @@ namespace Bolt.Blitz.Tests.Graphics;
 public class ImageTransformTests
 {
     static string Expected(string name, [CallerFilePath] string thisFile = "") =>
-        File.ReadAllText(Path.Combine(Path.GetDirectoryName(thisFile)!, "Transform", name)).ReplaceLineEndings("\n");
+        File.ReadAllText(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "Transform", name)).ReplaceLineEndings("\n");
 
     /// <summary>The program's Make(): pixel (x, y) = (x*60+10, y*100+20, x*y*20+5).</summary>
     static Color[] Pattern()

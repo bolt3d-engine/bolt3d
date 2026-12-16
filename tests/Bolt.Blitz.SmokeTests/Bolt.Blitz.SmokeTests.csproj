@@ -64,6 +64,7 @@
     <!-- The Roslyn back end of BOLT_PRINTED_CSHARP=1 and its switch (one copy of the code, in tests/Shared). -->
     <Compile Include="..\Shared\RoslynBackend.cs" Link="Shared\RoslynBackend.cs" />
     <Compile Include="..\Shared\PrintedSwitch.cs" Link="Shared\PrintedSwitch.cs" />
+    <Compile Include="..\Shared\RepositoryFolders.cs" Link="Shared\RepositoryFolders.cs" />
   </ItemGroup>
 
 </Project>

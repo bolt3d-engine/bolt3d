@@ -43,4 +43,9 @@
     <Compile Include="..\Bolt.Tests\Scene\Loading\BspWriter.cs" Link="Scene\BspWriter.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Finds the repository's files also when CI=true maps source paths to /_/ (tests/Shared/RepositoryFolders.cs). -->
+    <Compile Include="..\Shared\RepositoryFolders.cs" Link="Shared\RepositoryFolders.cs" />
+  </ItemGroup>
+
 </Project>
