@@ -1,0 +1,111 @@
+; mazes.bb - the mazes, as Data lines: a name, then 13 rows of 15 characters.
+;
+;   #  a wall: nothing breaks it
+;   +  a crate, always there
+;   ?  a crate in most rounds (four in five); the round's seed decides
+;   .  floor, always clear
+;   1 to 4  where that player starts (floor)
+;
+; To add a maze, add its name and rows before the "-" line. LoadMazes checks every maze when the game starts and stops
+; with a message naming the maze and the row when one is wrong, so a typo never reaches a round.
+
+Const MAX_MAZES = 16
+Global MazeCount
+Dim MazeName$(MAX_MAZES)
+Dim MazeRow$(MAX_MAZES, MAZE_H - 1)
+
+.MazeData
+Data "The Yard"
+Data "###############"
+Data "#1.?????????.2#"
+Data "#.#?#?#?#?#?#.#"
+Data "#?????????????#"
+Data "#?#?#?#?#?#?#?#"
+Data "#?????????????#"
+Data "#?#?#?#?#?#?#?#"
+Data "#?????????????#"
+Data "#?#?#?#?#?#?#?#"
+Data "#?????????????#"
+Data "#.#?#?#?#?#?#.#"
+Data "#3.?????????.4#"
+Data "###############"
+
+Data "Crossroads"
+Data "###############"
+Data "#1.????.????.2#"
+Data "#.#?#?#.#?#?#.#"
+Data "#?????+.+?????#"
+Data "#?#?#?#.#?#?#?#"
+Data "#????+...+????#"
+Data "#......+......#"
+Data "#????+...+????#"
+Data "#?#?#?#.#?#?#?#"
+Data "#?????+.+?????#"
+Data "#.#?#?#.#?#?#.#"
+Data "#3.????.????.4#"
+Data "###############"
+
+Data "Courtyard"
+Data "###############"
+Data "#1.?????????.2#"
+Data "#.#?#?#?#?#?#.#"
+Data "#???#######???#"
+Data "#?#?#.....#?#?#"
+Data "#???..+?+..???#"
+Data "#?#?#?+.+?#?#?#"
+Data "#???..+?+..???#"
+Data "#?#?#.....#?#?#"
+Data "#???###.###???#"
+Data "#.#?#?#?#?#?#.#"
+Data "#3.?????????.4#"
+Data "###############"
+
+Data "Switchback"
+Data "###############"
+Data "#1.????.????.2#"
+Data "#.#####?#####.#"
+Data "#?????????????#"
+Data "#?#?#?#?#?#?#?#"
+Data "#?????????????#"
+Data "####?#####?####"
+Data "#?????????????#"
+Data "#?#?#?#?#?#?#?#"
+Data "#?????????????#"
+Data "#.#####?#####.#"
+Data "#3.????.????.4#"
+Data "###############"
+
+Data "-"
+
+; Reads every maze from the Data lines and checks it: 13 rows of 15 known characters, walls all round, each of the
+; four starts once.
+Function LoadMazes()
+	MazeCount = 0
+	Restore MazeData
+	Repeat
+		Read name$
+		If name = "-" Then Exit
+		If MazeCount = MAX_MAZES Then RuntimeError "More than " + MAX_MAZES + " mazes in mazes.bb"
+		MazeCount = MazeCount + 1
+		MazeName(MazeCount) = name
+		starts$ = ""
+		For y = 0 To MAZE_H - 1
+			Read row$
+			where$ = "Maze '" + name + "', row " + (y + 1) + ": "
+			If row = "-" Then RuntimeError where + "the maze has fewer than " + MAZE_H + " rows"
+			If Len(row) <> MAZE_W Then RuntimeError where + "has " + Len(row) + " characters, not " + MAZE_W
+			For x = 0 To MAZE_W - 1
+				c$ = Mid(row, x + 1, 1)
+				If Instr("#+?.1234", c) = 0 Then RuntimeError where + "'" + c + "' is not a maze character"
+				If (x = 0 Or y = 0 Or x = MAZE_W - 1 Or y = MAZE_H - 1) And c <> "#" Then RuntimeError where + "the edge must be wall (#)"
+				If Instr("1234", c) > 0
+					If Instr(starts, c) > 0 Then RuntimeError where + "start " + c + " is there twice"
+					starts = starts + c
+				EndIf
+			Next
+			MazeRow(MazeCount, y) = row
+		Next
+		If Len(starts) <> 4 Then RuntimeError "Maze '" + name + "' needs the starts 1, 2, 3 and 4"
+	Forever
+	If MazeCount = 0 Then RuntimeError "mazes.bb has no maze"
+End Function

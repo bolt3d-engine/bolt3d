@@ -55,13 +55,14 @@ Seven small programs for beginners. Each has a help page that builds it step by 
 
 ## Games
 
-Five whole games, each with an intro, menus, settings, saved progress, music and credits, in its own folder with its own `CREDITS.md`. They are also the longest examples of Bolt's GUI (menus in each game's own `theme.txt`), preferences (settings and progress) and tweaks (the numbers to tune): see the [Gui](category:gui), [Preferences](category:preferences) and [Tweak](category:tweak) pages.
+Six whole games, each with an intro, menus, settings, saved progress, music and credits, in its own folder with its own `CREDITS.md`. They are also the longest examples of Bolt's GUI (menus in each game's own `theme.txt`), preferences (settings and progress) and tweaks (the numbers to tune): see the [Gui](category:gui), [Preferences](category:preferences) and [Tweak](category:tweak) pages.
 
 - [Nimbus Roll](games/nimbus-roll/main.bb): Roll a physics ball through ten labyrinths floating above the clouds: bridges, jumps, moving platforms, teleporters and bumpers. (help: examples/nimbus-roll)
 - [Emberwall](games/emberwall/main.bb): Defend the castle as the fire mage on its tower: ten battles against the Witch King's army, with spells, defenders and physics. (help: examples/emberwall)
 - [TENSILE](games/tensile/main.bb): A first-person physics puzzle demo in three chambers: stack crates, break glass, and climb and swing on a tether. (help: examples/tensile)
 - [Cargo Hill](games/cargo-hill/main.bb): Drive a springy cart over 2D hills and deliver fragile cargo in eight levels, with medals and a garage; Bolt's 2D physics. (help: examples/cargo-hill)
 - [Dustline](games/dustline/main.bb): Run a colony on a barren planet: a rocket brings colonists every day, monorail lines carry them to domes and mines, and the cargo must pay their wages; 100 colonists by day 30. (help: examples/dustline)
+- [Fuse Alley](games/fuse-alley/main.bb): A bomb maze for 2 to 4 players: break crates, collect power-ups, be the last one standing, against bots or over the local network with Blitz's net game commands; the mazes are Data lines. (help: examples/fuse-alley)
 
 ## Demos
 

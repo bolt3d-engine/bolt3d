@@ -1,0 +1,7 @@
+Pixel Sprinter (pixel_sprinter_loop_0.ogg, the loop)
+Author: Zane Little Music
+Page: https://opengameart.org/content/pixel-sprinter
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: game.ogg

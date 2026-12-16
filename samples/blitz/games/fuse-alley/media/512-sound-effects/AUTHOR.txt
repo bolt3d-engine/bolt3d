@@ -1,0 +1,8 @@
+512 Sound Effects (8-bit style) (sfx_exp_short_hard2, sfx_sounds_interaction9, sfx_sounds_powerup4,
+sfx_sounds_damage1, sfx_sounds_Blip7, sfx_sounds_fanfare1, sfx_menu_move1)
+Author: SubspaceAudio (Juhani Junkala)
+Page: https://opengameart.org/content/512-sound-effects-8-bit-style
+Licence: CC0 (see LICENSE.txt)
+Changes: none (copied, renamed)
+
+Files: boom.wav, drop.wav, pickup.wav, out.wav, tick.wav, win.wav, click.wav

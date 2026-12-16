@@ -132,9 +132,11 @@ Each one is a complete Blitz BASIC program with its source here, and each opens 
 | **[Nimbus Roll](samples/blitz/games/nimbus-roll/README.md)**: roll a ball through ten labyrinths above the clouds | **[Emberwall](samples/blitz/games/emberwall/README.md)**: a fire mage defends the wall in ten battles |
 | ![TENSILE](docs/images/tensile.jpg) | ![Cargo Hill](docs/images/cargo-hill.jpg) |
 | **[TENSILE](samples/blitz/games/tensile/README.md)**: first-person physics puzzles with a tether | **[Cargo Hill](samples/blitz/games/cargo-hill/README.md)**: deliver fragile cargo over 2D hills |
+| ![Dustline](docs/images/feature-dustline.jpg) | ![Fuse Alley](docs/images/fuse-alley.jpg) |
+| **[Dustline](samples/blitz/games/dustline/README.md)**: build and supply a colony on a random planet | **[Fuse Alley](samples/blitz/games/fuse-alley/README.md)**: a bomb maze for 2 to 4 players over the local network |
 
-The fifth is **[Dustline](samples/blitz/games/dustline/README.md)**: build and supply a colony on a random planet.
-All five use Bolt's own commands for their menus (`Gui…`), their settings and progress (`SetPref`) and their tuning (`Tweak`), so they are the place to see those in a whole game.
+Fuse Alley is the demo of multiplayer: Blitz's net game commands, played between a Mac, a Windows PC and a Linux PC.
+All six use Bolt's own commands for their menus (`Gui…`) and their settings (`SetPref`), and the first five their tuning (`Tweak`) too, so they are the place to see those in a whole game.
 
 To give a game to players who do not have Bolt, `bolt export game/main.bb` makes an app of it for the
 system it runs on: a Mac app on macOS, a folder with an `.exe` on Windows, and a folder with the program and a

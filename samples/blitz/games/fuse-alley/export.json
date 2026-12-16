@@ -1,0 +1,13 @@
+{
+  "program": "main.bb",
+  "id": "fuse-alley-4k2c",
+  "name": "Fuse Alley",
+  "version": "1.0",
+  "exclude": [
+    "shots"
+  ],
+  "compat3d": true,
+  "pixelLighting": false,
+  "fullscreen": "program",
+  "refresh": 60
+}

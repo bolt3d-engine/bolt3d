@@ -75,7 +75,8 @@ Eight folders have credits of their own:
 - the game Emberwall: [games/emberwall/CREDITS.md](games/emberwall/CREDITS.md);
 - the game TENSILE: [games/tensile/CREDITS.md](games/tensile/CREDITS.md);
 - the game Cargo Hill: [games/cargo-hill/CREDITS.md](games/cargo-hill/CREDITS.md);
-- the game Dustline: [games/dustline/CREDITS.md](games/dustline/CREDITS.md).
+- the game Dustline: [games/dustline/CREDITS.md](games/dustline/CREDITS.md);
+- the game Fuse Alley (its characters and tiles under CC-BY 3.0): [games/fuse-alley/CREDITS.md](games/fuse-alley/CREDITS.md).
 
 The pictures and sounds that the code on the help pages loads are in `docs/help/media` and `docs/help/sprites`, with
 their credits beside them.
