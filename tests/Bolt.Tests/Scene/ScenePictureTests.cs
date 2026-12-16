@@ -152,6 +152,60 @@ public sealed class ScenePictureTests
     }
 
     [Fact]
+    public void A_transparent_surface_nothing_shows_the_scene_texture_in_front_of_is_drawn_over_it()
+    {
+        // the island's disco under water: additive beams near the eye and the sea's underside far beyond them; a glass
+        // behind the sea is seen through it; an entity ordered below 0 comes last
+        var (w, cam) = Scene();
+        var sea = Cube(w, "sea", 50);
+        sea.SetTexture(w.SceneTexture);
+        var beams = Cube(w, "beams", 6);
+        beams.Blend = MaterialBlend.Add;
+        Cube(w, "glass", 60).Alpha = 0.5f;
+        Cube(w, "rock", 30);
+        var hud = Cube(w, "hud", 2);
+        hud.Order = -1;
+        hud.Alpha = 0.5f;
+
+        var pass = w.BuildRenderList(1, 64, 64).Cameras[0];
+
+        Assert.Equal(["rock", "glass"], Names(pass.Items));
+        Assert.Equal(["sea", "beams", "hud"], Names(pass.SceneItems));
+        Assert.True(cam.NeedsScenePicture(pass));
+    }
+
+    [Fact]
+    public void A_transparent_surface_behind_what_shows_the_scene_texture_is_seen_through_it()
+    {
+        // the disco seen from above the sea: the sea's surface stands between the eye and the beams
+        var (w, _) = Scene();
+        var sea = Cube(w, "sea", 5);
+        sea.SetTexture(w.SceneTexture);
+        sea.SetScale(40, 40, 0.01f);
+        var beams = Cube(w, "beams", 9);
+        beams.SetPosition(3, -2, 9);
+        beams.Blend = MaterialBlend.Add;
+
+        var pass = w.BuildRenderList(1, 64, 64).Cameras[0];
+
+        Assert.Equal(["beams"], Names(pass.Items));
+        Assert.Equal(["sea"], Names(pass.SceneItems));
+    }
+
+    [Fact]
+    public void Without_the_scene_texture_an_ordered_entity_comes_after_the_transparent_queue()
+    {
+        var (w, _) = Scene();
+        var hud = Cube(w, "hud", 2);
+        hud.Order = -1;
+        Cube(w, "glass", 8).Alpha = 0.5f;
+        Cube(w, "rock", 10);
+        var pass = w.BuildRenderList(1, 64, 64).Cameras[0];
+        Assert.Equal(["rock", "glass", "hud"], Names(pass.Items));
+        Assert.Empty(pass.SceneItems);
+    }
+
+    [Fact]
     public void A_frame_the_scene_texture_does_not_have_shows_nothing_of_it()
     {
         var (w, cam) = Scene();

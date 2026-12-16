@@ -72,7 +72,7 @@ internal readonly record struct CasterItem(DrawItem Item, Vector3 Min, Vector3 M
 /// <summary>One camera to render, in order.</summary>
 /// <param name="Camera">The camera (its viewport, clear switches, projection and fog apply).</param>
 /// <param name="Transform">Its render transform (tweened); the view matrix is its inverse.</param>
-/// <param name="Items">What it draws, in drawing order, without <see cref="SceneItems"/>.</param>
+/// <param name="Items">What it draws, in drawing order, before <see cref="SceneItems"/>.</param>
 /// <param name="Casters">What may cast shadows for this camera, from the same entities as <paramref name="Items"/> but
 /// not culled against the camera's view; null when no visible light casts shadows (nothing is collected). The list is the
 /// world's and reused by its next render list (<see cref="CasterListPool"/>).</param>
@@ -82,10 +82,12 @@ internal readonly record struct CasterItem(DrawItem Item, Vector3 Min, Vector3 M
 internal sealed record CameraPass(CameraEntity Camera, Matrix4x4 Transform, IReadOnlyList<DrawItem> Items,
     IReadOnlyList<CasterItem>? Casters = null, Vector4? ClipPlane = null)
 {
-    /// <summary>The items whose combined brush shows the world's <see cref="World.SceneTexture"/>: drawn after
-    /// <see cref="Items"/>, in this order (far to near by the entity's distance to the eye, entities at one distance in
-    /// creation order, an entity's own items as it queued them), each with the depth mode its queue gave it. Empty for
-    /// most passes.</summary>
+    /// <summary>What is drawn after a copy of the picture is taken for the world's <see cref="World.SceneTexture"/>:
+    /// first the items whose combined brush shows it (far to near by the entity's distance to the eye, entities at one
+    /// distance in creation order, an entity's own items as it queued them); then the transparent items that none of
+    /// them may stand in front of (the line from the eye to the entity's position does not pass through their world
+    /// boxes), far to near; then the ordered entities below 0. Each keeps the depth mode its queue gave it. Empty for
+    /// most passes: then <see cref="Items"/> holds everything.</summary>
     public IReadOnlyList<DrawItem> SceneItems { get; init; } = [];
 }
 
@@ -153,6 +155,11 @@ internal sealed class RenderCollector
     readonly CombinedBrush _sceneCheck = new();
     readonly List<DrawItem> _scene = [];
     readonly List<(int Start, int End, float Distance, long CreationIndex)> _sceneGroups = [];
+    readonly List<BBox> _sceneBoxes = [];
+    BBox _sceneBox;                      // the world box of the scene items of the entity being asked
+    BBox _partBox;                       // the box of the part last asked about by InView, in the space of _partTform
+    BTransform _partTform;
+    bool _partInWorld;                   // _partBox is already in world space (a sprite's corners)
 
     /// <param name="tween">The render's tween.</param>
     /// <param name="sceneTexture">The world's scene texture when something may show it
@@ -210,6 +217,7 @@ internal sealed class RenderCollector
     /// view" (each shadow map culls for itself), and the box, in world space, goes with the items added next.</summary>
     public bool InView(BBox localBox, in BTransform tform)
     {
+        (_partBox, _partTform, _partInWorld) = (localBox, tform, false);
         if (_casters is null) return new BFrustum(_worldFrustum, tform.Inverse()).Cull(localBox);
         var world = tform * localBox;
         (_casterMin, _casterMax) = (world.A.ToNumerics(), world.B.ToNumerics());
@@ -220,9 +228,10 @@ internal sealed class RenderCollector
     /// corners).</summary>
     public bool InView(ReadOnlySpan<BVector> worldPoints)
     {
-        if (_casters is null) return _worldFrustum.Cull(worldPoints);
         var box = new BBox(worldPoints[0]);
         for (var k = 1; k < worldPoints.Length; k++) box.Update(worldPoints[k]);
+        (_partBox, _partInWorld) = (box, true);
+        if (_casters is null) return _worldFrustum.Cull(worldPoints);
         (_casterMin, _casterMax) = (box.A.ToNumerics(), box.B.ToNumerics());
         return true;
     }
@@ -251,7 +260,17 @@ internal sealed class RenderCollector
         var item = blend == MaterialBlend.Replace
             ? new DrawItem(entity, source, part, _opaqueDepth, false, alpha, blend, transform)
             : new DrawItem(entity, source, part, _transparentDepth, true, alpha, blend, transform);
-        if (_sceneTexture is not null && ShowsTheSceneTexture(item)) _scene.Add(item);
+        if (_sceneTexture is not null && ShowsTheSceneTexture(item))
+        {
+            _scene.Add(item);
+            var world = _partInWorld ? _partBox : _partTform * _partBox;
+            if (_sceneBox.Empty) _sceneBox = world;
+            else
+            {
+                _sceneBox.Update(world.A);
+                _sceneBox.Update(world.B);
+            }
+        }
         else if (item.Transparent) _transparent.Add(item);
         else _items.Add(item);
     }
@@ -279,6 +298,7 @@ internal sealed class RenderCollector
         _transparent.Clear();
         _scene.Clear();
         _sceneGroups.Clear();
+        _sceneBoxes.Clear();
     }
 
     /// <summary>world.cpp <c>render(Model*)</c> for <paramref name="entity"/>: its opaque items go to the camera's
@@ -288,6 +308,7 @@ internal sealed class RenderCollector
     {
         (_entity, _opaqueDepth, _transparentDepth) = (entity, opaqueDepth, transparentDepth);
         int opaqueStart = _items.Count, transparentStart = _transparent.Count, sceneStart = _scene.Count;
+        _sceneBox = new BBox();
         try
         {
             entity.AddDrawItems(this);
@@ -302,15 +323,15 @@ internal sealed class RenderCollector
         {
             _scene.Reverse(sceneStart, _scene.Count - sceneStart);
             _sceneGroups.Add((sceneStart, _scene.Count, Eye.Distance(RenderTform(entity).V), entity.CreationIndex));
+            _sceneBoxes.Add(_sceneBox);
         }
         return transparentStart;
     }
 
-    /// <summary>The items of this camera that show the scene texture (<see cref="CameraPass.SceneItems"/>): far to near
-    /// by their entity's distance to the eye, as world.cpp sorts the transparent queue; entities at one distance in
-    /// creation order; an entity's own items last added first, as its queues. Empty (no allocation) when there are
-    /// none.</summary>
-    internal IReadOnlyList<DrawItem> TakeSceneItems()
+    /// <summary>The items of this camera that show the scene texture: far to near by their entity's distance to the
+    /// eye, as world.cpp sorts the transparent queue; entities at one distance in creation order; an entity's own items
+    /// last added first, as its queues. Empty (no allocation) when there are none.</summary>
+    internal List<DrawItem> TakeSceneItems()
     {
         if (_scene.Count == 0) return [];
         _sceneGroups.Sort((a, b) =>
@@ -323,8 +344,40 @@ internal sealed class RenderCollector
             for (var i = g.Start; i < g.End; i++) sorted.Add(_scene[i]);
         _scene.Clear();
         _sceneGroups.Clear();
+        _sceneBoxes.Clear();
         return sorted;
     }
+
+    /// <summary>Whether something that shows the scene texture may stand between the eye and
+    /// <paramref name="point"/>: the line from the eye to it passes through the world box of an entity's items that show
+    /// it (or the point is inside one). False when nothing shows it.</summary>
+    internal bool SceneTextureBefore(BVector point)
+    {
+        foreach (var box in _sceneBoxes)
+            if (SegmentMeetsBox(Eye, point, box)) return true;
+        return false;
+    }
+
+    static bool SegmentMeetsBox(BVector from, BVector to, BBox box)
+    {
+        if (box.Empty) return false;
+        float t0 = 0, t1 = 1;
+        return Slab(from.X, to.X - from.X, box.A.X, box.B.X) && Slab(from.Y, to.Y - from.Y, box.A.Y, box.B.Y)
+            && Slab(from.Z, to.Z - from.Z, box.A.Z, box.B.Z);
+
+        bool Slab(float start, float delta, float min, float max)
+        {
+            if (MathF.Abs(delta) < 1e-12f) return start >= min && start <= max;
+            float a = (min - start) / delta, b = (max - start) / delta;
+            if (a > b) (a, b) = (b, a);
+            t0 = MathF.Max(t0, a);
+            t1 = MathF.Min(t1, b);
+            return t0 <= t1;
+        }
+    }
+
+    /// <summary>Whether an item of this camera so far shows the scene texture.</summary>
+    internal bool HasSceneItems => _scene.Count > 0;
 
     /// <summary>The queued transparent items of this camera.</summary>
     internal List<DrawItem> Transparent => _transparent;
@@ -528,7 +581,7 @@ internal sealed class RenderListBuilder
         var items = new List<DrawItem>();
         // a camera marked by Entity.MirrorOf is a mirror image too, and its mirror's pass a mirror image of one
         c.BeginCamera(camera, camTform, reflected != camera.IsMirrored, items);
-        var queued = new List<(int Start, int End, float Distance, long CreationIndex)>();
+        var queued = new List<(int Start, int End, float Distance, long CreationIndex, Entity Entity)>();
 
         // ordered entities above 0, highest first: depth off, each one's transparent items straight after it
         var ord = 0;
@@ -540,20 +593,29 @@ internal sealed class RenderListBuilder
         {
             var start = c.Collect(e, DepthMode.TestAndWrite, DepthMode.Test);
             var end = c.Transparent.Count;
-            if (end > start) queued.Add((start, end, eye.Distance(c.RenderTform(e).V), e.CreationIndex));
+            if (end > start) queued.Add((start, end, eye.Distance(c.RenderTform(e).V), e.CreationIndex, e));
         }
 
-        // world.cpp flushTransparent: far to near by the distance of the entity's position to the eye
+        // world.cpp flushTransparent: far to near by the distance of the entity's position to the eye. When something
+        // shows the scene texture (drawn after a copy of the picture: World.SceneTexture), what of the queue it may
+        // stand in front of is drawn before the copy, to be seen through it; the rest after it, so that a transparent
+        // surface in front of water or glass is drawn over it.
         queued.Sort((a, b) =>
         {
             var d = b.Distance.CompareTo(a.Distance);
             return d != 0 ? d : a.CreationIndex.CompareTo(b.CreationIndex);
         });
+        List<DrawItem>? after = null;
         foreach (var q in queued)
-            for (var i = q.Start; i < q.End; i++) items.Add(c.Transparent[i]);
+        {
+            var behind = !c.HasSceneItems || c.SceneTextureBefore(c.RenderTform(q.Entity).V);
+            var to = behind ? items : after ??= [];
+            for (var i = q.Start; i < q.End; i++) to.Add(c.Transparent[i]);
+        }
         c.Transparent.Clear();
 
-        // ordered entities below 0, as those above
+        // ordered entities below 0, as those above; after what shows the scene texture when there is any
+        var lateStart = items.Count;
         while (ord < ordered.Count)
             RenderOrdered(ordered[ord++]);
 
@@ -565,10 +627,18 @@ internal sealed class RenderListBuilder
                 foreach (var e in castOnly)
                     if (MayCast(e)) c.CollectCasters(e, casters);
         }
-        // what shows the scene texture was kept out of all of the above: a last group (World.SceneTexture)
+        // what shows the scene texture was kept out of all of the above: drawn after the copy of the picture, then
+        // the rest of the transparent queue and the ordered entities below 0 (CameraPass.SceneItems)
+        var sceneItems = c.TakeSceneItems();
+        if (sceneItems.Count > 0)
+        {
+            if (after is not null) sceneItems.AddRange(after);
+            sceneItems.AddRange(items.GetRange(lateStart, items.Count - lateStart));
+            items.RemoveRange(lateStart, items.Count - lateStart);
+        }
         return new CameraPass(camera, camTform.ToNumerics(), items, casters,
             camera.ClipSurface is { } surface ? CameraEntity.ClipPlaneOf(c.RenderTform(surface).ToNumerics()) : null)
-            { SceneItems = c.TakeSceneItems() };
+            { SceneItems = sceneItems };
 
         void RenderOrdered(Entity e)
         {

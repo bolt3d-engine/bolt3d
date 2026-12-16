@@ -1319,8 +1319,12 @@ manual; a part in `[ ]` may be left out.
   `MoveEntityOriginTests` and `World3DEntityMoveOriginTests` show it.
 - **`SceneTexture()`**: a texture that always shows the picture behind the surface being drawn: the refraction under
   water or behind glass. Put it on an entity or brush like any texture, usually with `TextureCoords tex, 2`. Surfaces
-  that show it are drawn after everything else of their camera, far to near, from one copy of the picture taken at
-  that point, so two of them do not see each other. It is the same handle every time until the 3D mode closes. The
+  that show it are drawn after the rest of their camera's picture, far to near, from one copy of the picture taken at
+  that point, so two of them do not see each other. A transparent entity that one of them may stand in front of (the
+  line from the camera to the entity's position passes through its box) is drawn before the copy and seen through it;
+  any other transparent entity is drawn after them, over them, and so are entities with an `EntityOrder` below 0. So
+  the beams of a lamp under water are drawn over the water's surface seen from below, and seen through it from above.
+  It is the same handle every time until the 3D mode closes. The
   program does not own it: `FreeTexture` and `ClearWorld` leave it alone. `TextureWidth` and `TextureHeight` give
   the display's size. Error: `The scene texture cannot be drawn into` (`TextureBuffer`, `RenderCamera`,
   `SetCubeFace` on it). Sample: `lake`.
