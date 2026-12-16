@@ -25,7 +25,9 @@ public sealed class WindowsTimerFactAttribute : FactAttribute
 
 /// <summary>Timing's waits: they end no earlier than asked and spend their time blocked, not spinning. Asserted through
 /// the wait accounting (how the waiting thread spent its time), not through processor-time percentages, which other
-/// load on the machine skews.</summary>
+/// load on the machine skews. They run alone, after the other tests: a machine whose cores are all busy with tests
+/// wakes every sleep late (Linux on six cores did), and the waits then learn to wake early and spin, by design.</summary>
+[Collection(TimingCollection.Name)]
 public class TimingTests
 {
     [Fact]
@@ -140,4 +142,10 @@ public class TimingTests
         }
         finally { Timing.ForceSleepFallback = false; }
     }
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class TimingCollection
+{
+    public const string Name = "Timing";
 }
