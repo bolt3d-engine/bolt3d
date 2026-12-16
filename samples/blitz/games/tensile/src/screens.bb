@@ -5,7 +5,7 @@ Global gMenuTime#, gQuitRequested, gTourDone, gPageTime#
 ; Ends a frame of a screen: music, flip, and the window's close button.
 Function EndFrame(dt#)
 	UpdateMusic(dt)
-	Flip
+	GameFlip()
 End Function
 
 ; ---- Intro: studio, engine, author; any key or click skips ----
@@ -14,10 +14,10 @@ Function IntroScreens()
 	Local cards = 3
 	For card = 1 To cards
 		Local dur# = 3.2 : If gQuick Then dur = 0.5
-		Local t# = 0, t0 = MilliSecs()
+		Local t# = 0, t0 = GameMs()
 		FlushKeys : FlushMouse
 		While t < dur
-			t = (MilliSecs() - t0) / 1000.0
+			t = (GameMs() - t0) / 1000.0
 			Local f# = 1
 			If t < 0.7 Then f = t / 0.7
 			If t > dur - 0.7 Then f = Clamp((dur - t) / 0.7, 0, 1)
@@ -98,7 +98,7 @@ Function DrawSplash(progress#, msg$)
 	Color 34, 36, 42 : Rect cx - S(160), gH - S(90), S(320) * progress, S(4), 1
 	Color 120, 124, 132
 	TextC(cx, gH - S(76), msg, fTiny)
-	Flip
+	GameFlip()
 End Function
 
 ; ---- The menu backdrop: a chamber the camera drifts through ----
@@ -173,9 +173,9 @@ Function MainMenu()
 	If gMenuScene = 0 Then BuildMenuScene()
 	FlushKeys : FlushMouse
 	Local fade# = 1
-	Local lastT = MilliSecs()
+	Local lastT = GameMs()
 	Repeat
-		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
+		Local now = GameMs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		fade = Approach(fade, 0, dt * 2)
 		RenderMenuBackdrop(dt)
 		SetFade(fade)
@@ -222,9 +222,9 @@ End Function
 ; Returns 1 when a chamber was chosen (in gLevel), 0 for back.
 Function LevelSelect()
 	FlushMouse
-	Local lastT = MilliSecs()
+	Local lastT = GameMs()
 	Repeat
-		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
+		Local now = GameMs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		RenderMenuBackdrop(dt)
 		SetFade(0)
 		DrawMenuHeader("Level select")
@@ -260,10 +260,10 @@ End Function
 ; The settings page; inGame draws it over the paused level instead of the menu hall.
 Function SettingsPage(inGame)
 	FlushMouse
-	Local lastT = MilliSecs()
+	Local lastT = GameMs()
 	Local winBefore = gWinSize
 	Repeat
-		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
+		Local now = GameMs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		If inGame
 			RenderWorld
 			ShowEntity gPanelQuad : HudRect(gPanelQuad, 0, 0, S(620), gH)
@@ -364,10 +364,10 @@ End Function
 Function CreditsPage(ending)
 	If gCreditCount = 0 Then LoadCredits()
 	FlushKeys : FlushMouse
-	Local scroll# = -S(40), lastT = MilliSecs(), t# = 0, total = 0
+	Local scroll# = -S(40), lastT = GameMs(), t# = 0, total = 0
 	If ending Then scroll = -gH * 0.85
 	Repeat
-		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
+		Local now = GameMs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		t = t + dt
 		Local speed# = S(34)
 		If KeyDown(K_DOWN) Or KeyDown(K_SPACE) Or MouseDown(1) Then speed = S(260)
@@ -398,10 +398,10 @@ Function EndingScreen()
 	ShowPointer
 	BuildMenuScene()
 	FlushKeys : FlushMouse
-	Local lastT = MilliSecs(), t# = 0, totalTime# = 0
+	Local lastT = GameMs(), t# = 0, totalTime# = 0
 	For i = 1 To LEVEL_COUNT : totalTime = totalTime + gBest(i) : Next
 	Repeat
-		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
+		Local now = GameMs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		t = t + dt
 		RenderMenuBackdrop(dt, gW)
 		SetFade(Max(0, 1 - t))
@@ -447,5 +447,5 @@ Function LoadingScreen(n, progress#)
 	Color 120, 124, 132
 	TextC(cx, gH - S(76), LevelTip(n), fTiny)
 	If gShots And progress > 0.5 And progress < 0.6 Then SaveShot("1" + n + "_loading")
-	Flip
+	GameFlip()
 End Function
