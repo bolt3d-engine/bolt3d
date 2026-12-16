@@ -162,6 +162,7 @@ public sealed class Window : IDisposable
             GraphicsDevice.CheckThread();
             return s_device;
         }
+        MacRestoration.TurnOff();   // before GLFW starts AppKit
         RegisterGlfw();
         var hidden = SilkWindow.Create(WindowOptions.Default with
         {

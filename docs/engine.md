@@ -297,6 +297,12 @@ mode is never changed. `Width` and `Height` follow, and `false` puts the window 
 monitor is awake, so read it back. The window is minimised when it loses the focus; on macOS other windows come in front of
 it instead. `VisibleArea` is the part of the client area a Mac's camera housing leaves free (elsewhere all of it).
 
+**No window restoration on macOS.** In an app bundle (an exported game) the first window registers the user default
+`ApplePersistenceIgnoreState` = YES for the process before GLFW starts AppKit (`MacRestoration`): a game makes its own
+windows, and with restoration on, a launch after the app quit unexpectedly can stop inside `glfwInit` on AppKit's alert
+"quit unexpectedly while reopening windows" until somebody answers it. AppKit notes the setting with one line on
+standard error. `bolt run` is not a bundle and is left alone.
+
 **Cursor.** `window.CursorVisible` shows or hides the pointer over the window; `window.SetMousePosition(position)` moves
 it (physical pixels, origin top-left) and `Mouse.Position` reports the new position at once.
 
