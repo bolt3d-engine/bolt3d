@@ -3,7 +3,7 @@ namespace Bolt.Blitz;
 /// <summary>A window that cannot be opened because there is no display: Linux with no display server (a server, a
 /// container, an SSH session), or macOS and Windows outside a desktop session. <c>bolt run</c> and exported games say
 /// so plainly and end with <see cref="ExitCode"/>, not as an internal error.</summary>
-public static class NoDisplay
+internal static class NoDisplay
 {
     /// <summary>The exit code (EX_UNAVAILABLE of sysexits.h).</summary>
     public const int ExitCode = 69;
