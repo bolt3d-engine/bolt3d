@@ -93,6 +93,21 @@ public sealed class TweakOverlayTests
             Print GuiWantsMouse()
             """));
 
+    [Fact] public void A_mouse_release_while_open_does_not_reach_the_program_gui() =>
+        GraphicsRun.OnGpu(() =>
+        {
+            using var window = new Window(64, 64, "release", vsync: false);
+            var feed = new HostInputFeed(_ => default);
+            feed.Attach(window);
+            feed.StartRun(new BlitzRuntime(new TestHost(), new BlitzRunOptions()));
+            feed.OverlayOpen = true;
+            window.Mouse.Release(MouseButton.Left);
+            feed.OverlayOpen = false;
+            Assert.False(feed.TakeGuiStep().PointerReleased);
+            window.Mouse.Release(MouseButton.Left);
+            Assert.True(feed.TakeGuiStep().PointerReleased);
+        });
+
     [Fact] public void The_pointer_is_shown_while_open_and_comes_back_hidden() =>
         Assert.Equal("0\n1\n0\n", Run(Header + UsesTweak + """
             HidePointer

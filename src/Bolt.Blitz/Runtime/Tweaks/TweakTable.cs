@@ -192,8 +192,16 @@ public sealed class TweakTable
         foreach (var (name, value) in values.OrderBy(p => p.Key, StringComparer.Ordinal))
             text.Append(name).Append(" = ").Append(value).Append('\n');
         var temporary = path + ".tmp";
-        File.WriteAllText(temporary, text.ToString(), new UTF8Encoding(false));
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            File.WriteAllText(temporary, text.ToString(), new UTF8Encoding(false));
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(temporary); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
     }
 
     // ----- helpers -----

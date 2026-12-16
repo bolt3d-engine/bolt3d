@@ -235,6 +235,17 @@ public sealed class TweakTableTests : IDisposable
         Assert.Equal("fog = 0\njump = 8.125\n", File.ReadAllText(path));
     }
 
+    [Fact] public void A_failed_Save_leaves_no_temporary_file_behind()
+    {
+        var t = Begin();
+        Get(t, "jump");
+        t.Set("jump", 9);
+        var path = Path.Combine(dir, "out.cfg");
+        Directory.CreateDirectory(path);          // a folder where the file belongs: the move cannot succeed
+        Assert.ThrowsAny<Exception>(() => t.Save(path));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
     // ----- watches -----
 
     [Fact] public void Watch_keeps_the_latest_value_of_each_name_in_first_use_order()
