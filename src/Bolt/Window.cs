@@ -148,6 +148,7 @@ public sealed class Window : IDisposable
     private static void RegisterGlfw()
     {
         if (s_glfwRegistered) return;
+        BundledGlfw.PreferOnLinux();
         GlfwWindowing.RegisterPlatform();
         GlfwInput.RegisterPlatform();
         s_glfwRegistered = true;
