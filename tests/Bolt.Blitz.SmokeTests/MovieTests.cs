@@ -1,6 +1,7 @@
 using Bolt.Audio;
 using Bolt.SmokeTests;
 using Bolt.Video;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -41,7 +42,7 @@ public sealed class MovieTests : IDisposable
     }
 
     static string SourceFolder([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "") =>
-        Path.GetDirectoryName(thisFile)!;
+        RepositoryFolders.SourceFolder(thisFile);
 
     static int At(int[] frame, int x, int y) => frame[y * 64 + x];
 

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bolt.Blitz.Oracle;
 using Bolt.Tests.Scene.Loading;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -45,7 +46,7 @@ public sealed class World3DBspTests : IDisposable
     /// BOLT_RECORD_ORACLE=1.</summary>
     void Check(string name, string source, string[]? knownLoose = null, [CallerFilePath] string thisFile = "")
     {
-        var path = Path.Combine(Path.GetDirectoryName(thisFile)!, "World3DBsp", name + ".txt");
+        var path = Path.Combine(RepositoryFolders.SourceFolder(thisFile), "World3DBsp", name + ".txt");
         if (Environment.GetEnvironmentVariable("BOLT_RECORD_ORACLE") == "1")
         {
             Assert.True(Blitz3DOracle.IsAvailable, "BOLT_RECORD_ORACLE=1 needs real Blitz3D (BOLT_BLITZ3D).");

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Bolt.SmokeTests;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -15,10 +16,10 @@ public sealed class DemoTests(ITestOutputHelper log)
     const int Esc = 1, Space = 57, Right = 205, Key2 = 3;
 
     static string SamplesDir([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz"));
+        Path.GetFullPath(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "..", "..", "samples", "blitz"));
 
     static string BaselinesDir([CallerFilePath] string thisFile = "") =>
-        Path.Combine(Path.GetDirectoryName(thisFile)!, "DemoBaselines");
+        Path.Combine(RepositoryFolders.SourceFolder(thisFile), "DemoBaselines");
 
     /// <summary>MilliSecs for the effect samples, in place of the host's clock: 16 ms for every frame presented so far.
     /// A sample moves by MilliSecs, so the frame it draws just before the tenth present is the same picture whether or

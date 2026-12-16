@@ -210,11 +210,34 @@ public class ExportedGameTests : IDisposable
         launch = new ExportedGameLaunch
         {
             BaseDirectory = launch.BaseDirectory, Platform = launch.Platform, Environment = launch.Environment, Home = launch.Home,
-            Out = output, Error = errors, HostFactory = _ => throw new InvalidOperationException("no display"),
+            Out = output, Error = errors, HostFactory = _ => throw new InvalidOperationException("broken driver"),
         };
         Assert.Equal(70, Run("Print 1", launch: launch));
-        Assert.Equal("Bolt: internal error: InvalidOperationException: no display\n", errors.ToString());
-        Assert.StartsWith("Bolt failed\nSystem.InvalidOperationException: no display", File.ReadAllText(Path.Combine(root, "saves", "last-error.txt")));
+        Assert.Equal("Bolt: internal error: InvalidOperationException: broken driver\n", errors.ToString());
+        Assert.StartsWith("Bolt failed\nSystem.InvalidOperationException: broken driver", File.ReadAllText(Path.Combine(root, "saves", "last-error.txt")));
+    }
+
+    /// <summary>What GLFW says on Linux with no display server (found on Fedora with DISPLAY, WAYLAND_DISPLAY and
+    /// XDG_RUNTIME_DIR unset), and on X11 without DISPLAY.</summary>
+    [Theory]
+    [InlineData("GLFW Init failed, 65550: Failed to detect any supported platform")]
+    [InlineData("X11: The DISPLAY environment variable is missing")]
+    public void No_display_gives_69_and_says_so_as_bolt_run_does(string glfwMessage)
+    {
+        environment["BOLT_SAVES"] = Path.Combine(root, "saves");
+        var launch = Launch();
+        launch = new ExportedGameLaunch
+        {
+            BaseDirectory = launch.BaseDirectory, Platform = launch.Platform, Environment = launch.Environment, Home = launch.Home,
+            Out = output, Error = errors, HostFactory = _ => throw new InvalidOperationException(glfwMessage),
+        };
+        Assert.Equal(69, Run("Print 1", launch: launch));
+        var lines = errors.ToString().Split('\n');
+        Assert.StartsWith("Bolt: no display to open a window on. ", lines[0]);
+        Assert.Contains("desktop", lines[0]);
+        Assert.Equal("  (" + glfwMessage + ")", lines[1]);
+        Assert.DoesNotContain("internal error", errors.ToString());
+        Assert.False(File.Exists(Path.Combine(root, "saves", "last-error.txt")), "no display is not a fault of the game");
     }
 
     [Theory]

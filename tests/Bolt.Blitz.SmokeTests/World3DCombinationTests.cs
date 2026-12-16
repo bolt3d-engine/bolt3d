@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -11,7 +12,7 @@ namespace Bolt.Blitz.SmokeTests;
 [Trait("Category", "Gpu")]
 public sealed class World3DCombinationTests
 {
-    static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(Path.GetDirectoryName(thisFile)!, "EffectScenes");
+    static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(RepositoryFolders.SourceFolder(thisFile), "EffectScenes");
 
     static string Scene(string name) => File.ReadAllText(Path.Combine(Folder(), name + ".bb"));
 

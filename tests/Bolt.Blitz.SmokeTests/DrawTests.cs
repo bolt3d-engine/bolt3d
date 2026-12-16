@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bolt.Blitz.Oracle;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -67,7 +68,7 @@ public sealed class DrawTests(ITestOutputHelper log)
     static void Check(string name, string body, [CallerFilePath] string thisFile = "")
     {
         var source = Header + body + Footer;
-        var expectedPath = Path.Combine(Path.GetDirectoryName(thisFile)!, "Draw", name + ".txt");
+        var expectedPath = Path.Combine(RepositoryFolders.SourceFolder(thisFile), "Draw", name + ".txt");
         if (Environment.GetEnvironmentVariable("BOLT_RECORD_ORACLE") == "1")
         {
             Assert.True(Blitz3DOracle.IsAvailable, "BOLT_RECORD_ORACLE=1 needs real Blitz3D (BOLT_BLITZ3D).");

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bolt.Blitz.Oracle;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -174,7 +175,7 @@ public sealed class TextTests(ITestOutputHelper log)
     /// with BOLT_RECORD_ORACLE=1).</summary>
     static string Recorded(string name, string source, [CallerFilePath] string thisFile = "")
     {
-        var path = Path.Combine(Path.GetDirectoryName(thisFile)!, "Text", name + ".txt");
+        var path = Path.Combine(RepositoryFolders.SourceFolder(thisFile), "Text", name + ".txt");
         if (Environment.GetEnvironmentVariable("BOLT_RECORD_ORACLE") == "1")
         {
             Assert.True(Blitz3DOracle.IsAvailable, "BOLT_RECORD_ORACLE=1 needs real Blitz3D (BOLT_BLITZ3D).");

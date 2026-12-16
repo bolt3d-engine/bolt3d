@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Bolt.Ui;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -18,7 +19,7 @@ public sealed class GuiSampleTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     static string SampleDir([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz", "gui"));
+        Path.GetFullPath(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "..", "..", "samples", "blitz", "gui"));
 
     string Prefs => _temp[".prefs"];
 

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Bolt.Audio;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -21,7 +22,7 @@ public sealed class CargoHillTests(ITestOutputHelper log)
 {
     const int Levels = 8;
 
-    static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
+    static string Here([CallerFilePath] string thisFile = "") => RepositoryFolders.SourceFolder(thisFile);
 
     static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "cargo-hill"));
 

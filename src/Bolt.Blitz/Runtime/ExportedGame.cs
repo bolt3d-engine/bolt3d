@@ -32,6 +32,11 @@ public static class ExportedGame
 {
     internal const int ExitOk = 0, ExitRuntimeError = 2, ExitInternalError = 70;
 
+    /// <summary>After "no display to open a window on": what a player can do about it.</summary>
+    internal const string NoDisplayAdvice =
+        "Start the game from a desktop session (a logged-in user; on Linux one that sets DISPLAY or WAYLAND_DISPLAY), " +
+        "not from a service or a plain SSH session.";
+
     /// <summary>The file a runtime error is written to, in the save folder.</summary>
     internal const string ErrorFile = "last-error.txt";
 
@@ -39,7 +44,7 @@ public static class ExportedGame
 
     /// <summary>Runs the game once and gives the process's exit code: when it ended (End, the end of the program or the
     /// window closed), the code the program set with ExitCode, else 0; 2 after a runtime error, whatever the program set;
-    /// 70 after a fault of Bolt's own.</summary>
+    /// 69 when there is no display to open the window on (<see cref="NoDisplay"/>); 70 after a fault of Bolt's own.</summary>
     /// <param name="args">The words after the app's name: the program's <c>CommandLine()</c>, joined by single spaces.</param>
     public static int Run(PrintedProgram program, ExportedGameSettings settings, string[] args) =>
         Run(program, settings, args, ExportedGameLaunch.FromProcess());
@@ -99,6 +104,13 @@ public static class ExportedGame
                     WriteErrorFile(saveFolder, settings, ErrorLines(e), launch.Now());
                 return ExitRuntimeError;
             }
+        }
+        catch (Exception e) when (NoDisplay.Means(e))
+        {
+            // Not a fault of the game or of Bolt, so no last-error.txt: started where no window can open (over SSH, say).
+            launch.Error.WriteLine("Bolt: " + NoDisplay.Message + ". " + NoDisplayAdvice);
+            launch.Error.WriteLine("  (" + e.Message + ")");
+            return NoDisplay.ExitCode;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

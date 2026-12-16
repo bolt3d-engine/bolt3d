@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Bolt.Blitz;
 
 namespace Bolt.Cli;
 
@@ -21,10 +22,10 @@ public static class HeadlessLauncher
     /// <summary>Set in the environment of the run started under xvfb-run, so it does not start itself again.</summary>
     public const string UnderXvfbVariable = "BOLT_UNDER_XVFB";
 
-    public const int ExitNoDisplay = 69;
+    public const int ExitNoDisplay = NoDisplay.ExitCode;
 
     public const string NoDisplayMessage =
-        "no display to open a window on. On Linux install Xvfb (the package that provides xvfb-run, such as xvfb) and run " +
+        NoDisplay.Message + ". On Linux install Xvfb (the package that provides xvfb-run, such as xvfb) and run " +
         "with --headless, or set DISPLAY; on macOS and Windows run from a desktop session (a logged-in user, not a service " +
         "or a plain SSH session).";
 
@@ -75,14 +76,5 @@ public static class HeadlessLauncher
     }
 
     /// <summary>Whether an exception from opening the first window means there is no display to open it on.</summary>
-    public static bool MeansNoDisplay(Exception e)
-    {
-        for (var x = e; x is not null; x = x.InnerException)
-            if (x.Message.Contains("window platform", StringComparison.OrdinalIgnoreCase)
-                || x.Message.Contains("DISPLAY", StringComparison.Ordinal)
-                || x.Message.Contains("X11", StringComparison.Ordinal)
-                || x.Message.Contains("GLFW", StringComparison.Ordinal) && x.Message.Contains("init", StringComparison.OrdinalIgnoreCase))
-                return true;
-        return false;
-    }
+    public static bool MeansNoDisplay(Exception e) => NoDisplay.Means(e);
 }

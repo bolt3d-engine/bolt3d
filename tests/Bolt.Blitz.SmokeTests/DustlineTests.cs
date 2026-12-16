@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Bolt.Audio;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -15,7 +16,7 @@ public sealed class DustlineTests(ITestOutputHelper log)
 {
     const int Esc = 1, Enter = 28, Up = 200, Down = 208;
 
-    static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
+    static string Here([CallerFilePath] string thisFile = "") => RepositoryFolders.SourceFolder(thisFile);
 
     static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "dustline"));
 

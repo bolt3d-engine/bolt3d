@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bolt.Scene;
 using Bolt.SmokeTests;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -317,7 +318,7 @@ public sealed class World3DShadowTests
             record: false, sourceBaselines: null, PictureBaseline.PlatformVariant);
     }
 
-    static string SourceFolder([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
+    static string SourceFolder([CallerFilePath] string thisFile = "") => RepositoryFolders.SourceFolder(thisFile);
 
     // ----- absurd numbers and things freed while in use (Review Focus 2 and 3) -----
 

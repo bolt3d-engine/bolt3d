@@ -43,6 +43,12 @@ internal sealed partial class GlDevice : IGpuDevice
     public int MaxVertexAttributes => _maxVertexAttributes != 0 ? _maxVertexAttributes
         : _maxVertexAttributes = Math.Max(1, _gl.GetInteger(GetPName.MaxVertexAttribs));
 
+    private bool? _isMesa;
+
+    /// <summary>Whether the driver is Mesa (GL_VERSION names it: iris, llvmpipe, radeonsi...), asked once. For tests
+    /// that must allow for Mesa's own behaviour.</summary>
+    internal bool IsMesa => _isMesa ??= (_gl.GetStringS(StringName.Version) ?? "").Contains("Mesa", StringComparison.Ordinal);
+
     private ContextState Cur =>
         _current ?? throw new InvalidOperationException("No OpenGL context is current. Create a Window first.");
 
