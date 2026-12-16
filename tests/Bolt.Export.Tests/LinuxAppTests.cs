@@ -89,7 +89,8 @@ public sealed class LinuxAppTests(CargoHillApps apps, ITestOutputHelper output) 
         await process.WaitForExitAsync(timeout.Token);
         output.WriteLine(await errors);
         Assert.Equal(69, process.ExitCode);
-        Assert.StartsWith("Bolt: no display to open a window on.", await errors);
+        // libwayland may write its own line first ("error: XDG_RUNTIME_DIR is invalid or not set in the environment.").
+        Assert.Contains((await errors).Split('\n'), line => line.StartsWith("Bolt: no display to open a window on.", StringComparison.Ordinal));
         Assert.DoesNotContain("internal error", await errors);
         Assert.False(File.Exists(Path.Combine(saves, "last-error.txt")));
     }
