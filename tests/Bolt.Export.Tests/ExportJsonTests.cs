@@ -78,7 +78,7 @@ public class ExportJsonTests
     }
 
     [Fact]
-    public void The_five_games_have_an_export_json_that_leaves_their_saves_out()
+    public void The_six_games_have_an_export_json_that_leaves_their_saves_out()
     {
         var games = Path.Combine(Repo.Root, "samples", "blitz", "games");
         var ids = new HashSet<string>();
@@ -91,6 +91,6 @@ public class ExportJsonTests
             var ignored = File.ReadAllLines(Path.Combine(game, ".gitignore")).Select(l => l.Trim().TrimEnd('/')).Where(l => l.Length > 0);
             foreach (var name in ignored) Assert.Contains(name, file.Exclude);
         }
-        Assert.Equal(5, ids.Count);
+        Assert.Equal(6, ids.Count);
     }
 }

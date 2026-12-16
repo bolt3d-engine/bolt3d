@@ -75,7 +75,7 @@ public sealed partial class ExampleMediaTests
 
     /// <summary>Folders whose media has a CREDITS.md of its own, linked from the main one: the island demo, the Quake 3
     /// level (GPL, with its licence text beside it) and the dancing shark.</summary>
-    static readonly string[] OwnCredits = ["island/", "level/", "shark/", "games/nimbus-roll/", "games/emberwall/", "games/tensile/", "games/cargo-hill/", "games/dustline/"];
+    static readonly string[] OwnCredits = ["island/", "level/", "shark/", "games/nimbus-roll/", "games/emberwall/", "games/tensile/", "games/cargo-hill/", "games/dustline/", "games/fuse-alley/"];
 
     static bool InIsland(string relative) => OwnCredits.Any(f => relative.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 

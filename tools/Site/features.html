@@ -22,7 +22,7 @@
 <h1>What Bolt3D does</h1>
 <p>Bolt3D runs the Blitz BASIC programs you wrote for Blitz3D, and gives you what Blitz3D never had: shadows, water, camera effects, physics, sound effects, menus, an editor with the help built in, and apps for players who do not have Bolt3D. It is all part of the engine, with no add-on libraries to find.</p>
 <nav class="jump" aria-label="On this page">
-<a href="#compatible">Blitz3D programs</a><a href="#graphics">Lighting and shadows</a><a href="#effects">Camera effects</a><a href="#water">Water and mirrors</a><a href="#physics">Physics</a><a href="#sound">Sound</a><a href="#models">Models and levels</a><a href="#game">Menus and settings</a><a href="#editor">The editor</a><a href="#export">Apps</a><a href="#agents">AI agents</a><a href="#csharp">C#</a><a href="#platforms">Where it runs</a>
+<a href="#compatible">Blitz3D programs</a><a href="#graphics">Lighting and shadows</a><a href="#effects">Camera effects</a><a href="#water">Water and mirrors</a><a href="#physics">Physics</a><a href="#sound">Sound</a><a href="#network">Network</a><a href="#models">Models and levels</a><a href="#game">Menus and settings</a><a href="#editor">The editor</a><a href="#export">Apps</a><a href="#agents">AI agents</a><a href="#csharp">C#</a><a href="#platforms">Where it runs</a>
 </nav>
 </section>
 
@@ -118,6 +118,20 @@
 <p class="more"><a href="help/categories/audio.html">Sound in the help</a> · <a href="help/examples/soundfx.html">The sound effects example</a></p>
 </div>
 <figure><img src="images/feature-passage.jpg" width="960" height="540" loading="lazy" alt="A cave passage with a torch, leading out to palms and the sea"><figcaption>When the island's camera goes under water, its sounds are muffled with <code>ChannelLowPass</code> and heard in the underwater reverb.</figcaption></figure>
+</section>
+
+<section class="feature" id="network">
+<div>
+<h2>Playing over the network</h2>
+<ul>
+<li><strong>Blitz's net game commands</strong>: <code>HostNetGame</code>, <code>JoinNetGame</code>, <code>SendNetMsg</code> and <code>RecvNetMsg</code>, between Windows, macOS and Linux.</li>
+<li><strong>Finding a game</strong>: join by the host's address, or search the local network for a game of the same name.</li>
+<li><strong>The host can leave</strong>: another machine takes over and the game goes on.</li>
+<li><strong>TCP and UDP</strong> commands too, for programs that speak their own protocol.</li>
+</ul>
+<p class="more"><a href="help/categories/netgame.html">Net games in the help</a> · <a href="help/examples/fuse-alley.html">The game Fuse Alley</a></p>
+</div>
+<figure><img src="images/fuse-alley.jpg" width="960" height="540" loading="lazy" alt="A bomb maze seen from above: four players, crates, bombs and flames"><figcaption>Fuse Alley, a bomb maze for 2 to 4 players: one machine runs the match and sends it to the others every frame. Played between a Mac, a Windows PC and a Linux PC.</figcaption></figure>
 </section>
 
 <section class="feature" id="models">

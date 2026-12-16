@@ -105,7 +105,7 @@ the new game's `.claude/skills/`.
 | Bolt's own rendering commands, with samples | `docs/blitz-differences.md`, "Commands Blitz3D does not have" |
 | The CLI | `docs/bolt-cli.md` (`bolt help cli`) |
 | Working examples | `samples/blitz/<name>/main.bb` (one idea each, with the media it loads beside it), `samples/blitz/island/` (a full showcase with sound, credits and test modes). Blitz3D's own samples are not in this repository: `docs/testing.md`, "Running Blitz3D's own programs" |
-| Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models), each with a README, and each the longest example of Bolt's GUI (menus and settings from a `theme.txt`), preferences
+| Whole games: screens, menus, settings, saves, credits, autotest modes and smoke tests | `samples/blitz/games/` (Nimbus Roll, Emberwall, TENSILE: 3D physics; Cargo Hill: 2D physics; Dustline: a 3D strategy game on glTF models; Fuse Alley: a 2D bomb maze over the local network with the net game commands), each with a README, and each the longest example of Bolt's GUI (menus and settings from a `theme.txt`), preferences
   and tweaks; their smoke tests are `tests/Bolt.Blitz.SmokeTests/<Name>Tests.cs`. `bolt new game` starts one in the same layout |
 
 Search the help pages with grep; they are short and accurate.

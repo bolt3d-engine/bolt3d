@@ -462,7 +462,7 @@ checks it, and an unknown or wrong entry stops the export and is named (exit cod
 | `exclude` | Names of files and folders relative to the program, with `*` for any characters within a name: `"shots"`, `"*.cfg"`, `"media/draft-*"`. A folder's name leaves out everything in it. Names match in any case. |
 | `compat3d`, `pixelLighting`, `fullscreen`, `refresh` | What `--no-compat-3d` (as `false`), `--pixel-lighting`, `--fullscreen`/`--windowed` and `--refresh` do for `bolt run`. `fullscreen` is `program`, `always` or `never`; `refresh` 0 to 1000. |
 
-The five games in `samples/blitz/games` each have one that leaves their saves, settings and screenshots out.
+The six games in `samples/blitz/games` each have one that leaves their saves, settings and screenshots out.
 
 #### The export tools
 

@@ -1,0 +1,10 @@
+Bomb Party - the complete set (bomb_party_v4.png)
+Author: devurandom (/usr/share), with Matt Hackett (richtaur, Lost Decade Games) and Cem Kalyoncu
+Page: https://opengameart.org/content/bomb-party-the-complete-set
+Licence: CC-BY 3.0 (see LICENSE.txt)
+Credit, as the page asks: "Original Bomb Party sprite sheet by Matt Hackett of Lost Decade Games, expanded by Cem
+Kalyoncu and /usr/share."
+Changes: sheet.png is cut from bomb_party_v4.png by make-sheet.py: 16 px cells doubled to 32 px (nearest neighbour),
+the side frames mirrored for walking left, the row flames turned for the column flames, the background black.
+
+Files: bomb_party_v4.png (as downloaded), sheet.png (made from it), make-sheet.py (how)

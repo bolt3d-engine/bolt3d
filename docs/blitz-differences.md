@@ -1572,7 +1572,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   more when the run ends; `ClearPrefs` makes the next save delete the file. A save that fails does not stop the
   program: the values stay, Bolt tries again after the next change and when the program ends, and the first failure
   of the run writes one line to the debug log. `bolt export` never packs `.prefs` (it leaves out hidden files), so the
-  values set while making the game do not reach the players. Sample: `gui` (its options and the player's name); all five games keep their settings and progress this way (Emberwall keeps its campaign in `save.dat`).
+  values set while making the game do not reach the players. Sample: `gui` (its options and the player's name); all six games keep their settings (and five their progress) this way (Emberwall keeps its campaign in `save.dat`).
 
 ### A GUI for menus and HUDs
 
@@ -1607,7 +1607,7 @@ to 1; values outside are cut to that. Example: `samples/blitz/soundfx`.
   `Theme file "<name>" not found`, `Theme file "<name>" could not be read`, `<file>(<line>): ...`,
   `Theme key "<key>": ...`, `Theme sound "<path>" could not be loaded`, `Image does not exist`.
 - The engine's `Bolt.Ui` does the work ([engine](engine.md#gui)); the help guide "Menus and settings"
-  (`docs/help/guides/menus-and-settings.md`) shows the patterns. Sample: `gui`; every menu, settings page and pause menu of the five games, and the island's loading card.
+  (`docs/help/guides/menus-and-settings.md`) shows the patterns. Sample: `gui`; every menu, settings page and pause menu of the six games, and the island's loading card.
 
 ### Maths
 

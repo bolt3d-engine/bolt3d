@@ -1,0 +1,26 @@
+; theme.txt - the look of the menus, set with GuiTheme in src/settings.bb.
+; The dark theme with a charcoal ground and the orange of a lit fuse. Keys not set here keep the dark theme's values;
+; docs/engine.md in Bolt's source lists them all ("Themes").
+
+color = #2a2c36
+hover-color = #3a3d4b
+pressed-color = #1c1d25
+border-color = #4a4d5e
+panel.color = #15161ef0
+panel.border-color = #e07a2a
+fill-color = #f08a2c
+focus-color = #ffc24a
+textfield.fill-color = #f08a2c80
+
+button.primary.color = #f08a2c
+button.primary.hover-color = #ff9f45
+button.primary.pressed-color = #c96d1e
+button.primary.text-color = #17181f
+
+button.danger.color = #7a2a2a
+button.danger.hover-color = #963535
+
+; A warning on the menu (a game that ended under us, a join that failed).
+label.warn.text-color = #ff785a
+; A line under a title.
+label.muted.text-color = #a7abc0
