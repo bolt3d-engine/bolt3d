@@ -293,9 +293,10 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, _world.Textures.ActiveCount);
     }
 
-    /// <summary>The longest one read of a file naming <see cref="ManyImages"/> missing images may take: under
-    /// <see cref="LoadBudget"/>, with room for a slower test node that runs other classes beside this one (a read takes
-    /// under 1 s on the development machine; before missing names were remembered and capped, 7 s).</summary>
+    /// <summary>The most processor time one read of a file naming <see cref="ManyImages"/> missing images may take (the
+    /// wall clock where the system does not say: <see cref="ThreadCpuClock"/>): under <see cref="LoadBudget"/>, with room
+    /// for a slower test node (a read takes under 1 s on the development machine, about 3 s on a busy Mac; before missing
+    /// names were remembered and capped, 7 s).</summary>
     static readonly TimeSpan MissingFilesBudget = TimeSpan.FromSeconds(4);
 
     /// <summary>Images of the files naming missing images over and over.</summary>
@@ -319,24 +320,28 @@ public sealed class GltfHostileTests(ITestOutputHelper output) : IDisposable
         using var failures = new LoaderFailures();
         using var problems = new LoaderProblems();
         File.ReadAllBytes(path);   // the system's first read of a new file (a virus scan) is not the loader's time
-        var clock = Stopwatch.StartNew();
-        var tree = ModelLoader.LoadAnimated(_world, path);
-        var animatedTime = clock.Elapsed;
-        clock.Restart();
-        var mesh = ModelLoader.Load(_world, path);
-        var meshTime = clock.Elapsed;
+        Entity? tree = null;
+        Model? mesh = null;
+        var animated = ThreadCpuClock.Measure(() => tree = ModelLoader.LoadAnimated(_world, path));
+        var meshOnly = ThreadCpuClock.Measure(() => mesh = ModelLoader.Load(_world, path));
         failures.AssertNone();
-        output.WriteLine($"{new FileInfo(path).Length} bytes: {animatedTime.TotalSeconds:0.000} s (LoadAnimMesh), "
-            + $"{meshTime.TotalSeconds:0.000} s (LoadMesh)");
+        output.WriteLine($"{new FileInfo(path).Length} bytes: LoadAnimMesh {Said(animated)}, LoadMesh {Said(meshOnly)}");
         Assert.NotNull(tree);
         Assert.NotNull(mesh);
         Assert.Empty(problems.Seen);   // no image is used, so none is missed
         tree.Free();
         mesh.Free();
         Assert.Empty(_world.Entities);
-        Assert.True(animatedTime <= MissingFilesBudget && meshTime <= MissingFilesBudget,
-            $"took {animatedTime.TotalSeconds:0.0} s (LoadAnimMesh) and {meshTime.TotalSeconds:0.0} s (LoadMesh)");
+        // The work each read does (the thread's processor time; the wall clock where the system does not say): a busy
+        // test node stretches the wall clock many times over.
+        Assert.True(Work(animated) <= MissingFilesBudget && Work(meshOnly) <= MissingFilesBudget,
+            $"took LoadAnimMesh {Said(animated)} and LoadMesh {Said(meshOnly)}");
     }
+
+    static TimeSpan Work((TimeSpan Wall, TimeSpan? Cpu) time) => time.Cpu ?? time.Wall;
+
+    static string Said((TimeSpan Wall, TimeSpan? Cpu) time) =>
+        $"{time.Wall.TotalSeconds:0.000} s" + (time.Cpu is { } cpu ? $" ({cpu.TotalSeconds:0.000} s of processor time)" : "");
 
     [Fact]
     public void ARequiredDracoExtension_IsRefusedByName()
