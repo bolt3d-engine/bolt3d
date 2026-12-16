@@ -35,7 +35,7 @@ In a debug run (the default of `bolt run` and the editor's Run), press **F1** on
 
 - **Up** and **Down** (or Tab) choose a value; **Left** and **Right** change it by a twentieth of its range (a `TweakInt` by at least 1). The mouse drags sliders and ticks check boxes.
 - **R** puts the chosen value (or the one under the pointer) back to the code's default.
-- **Ctrl+S** (Command+S on a Mac) writes `tweaks.cfg` beside the program: a line for each value that is not its default, so the next run starts with what you found. A value that came from `--tweak` or a `--tweaks` file is written too.
+- **Ctrl+S** (on a Mac, Ctrl+S or Command+S) writes `tweaks.cfg` beside the program: a line for each value that is not its default, so the next run starts with what you found. A value that came from `--tweak` or a `--tweaks` file is written too.
 - **F1** or **Esc** closes it.
 
 While it is open the game keeps running and drawing, but gets no keys, mouse buttons or wheel (a key you let go of still reaches it), its mouse does not move (a game that steers with the mouse stays still, and the pointer is shown), and its own `Gui…` sees nothing. The program sees a new value at its next `Tweak` call, which is why the example above reads its tweaks every frame: a value read once into a variable at the start does not change.

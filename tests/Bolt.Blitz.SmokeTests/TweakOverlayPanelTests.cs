@@ -94,6 +94,13 @@ public sealed class TweakOverlayPanelTests : IDisposable
         Assert.Equal("Saved to tweaks.cfg", overlay.Message);
     }
 
+    [Fact] public void Command_S_saves_on_macOS_only()
+    {
+        table.Set("player/jump", 15);
+        Frames(Overlay(), Input(), Input(pressed: [Key.S], down: [Key.SuperLeft]));
+        Assert.Equal(OperatingSystem.IsMacOS(), File.Exists(Path.Combine(dir, TweakTable.FileName)));
+    }
+
     [Fact] public void S_without_Ctrl_saves_nothing()
     {
         table.Set("player/jump", 15);
