@@ -37,6 +37,7 @@ static class Program
         Write(output, "help/search.js", SearchIndex(pages));
 
         Write(output, "index.html", File.ReadAllText("tools/Site/home.html").Replace("{{program}}", Highlight(File.ReadAllText("tools/Site/crates.bb").TrimEnd())));
+        Write(output, "features.html", File.ReadAllText("tools/Site/features.html"));
         // Pages of GitHub serves this for any address it does not have, at any depth, so its links are absolute.
         Write(output, "404.html", File.ReadAllText("tools/Site/404.html"));
         // help.css holds the editor's colours in its two themes; site.css builds on it.
@@ -113,7 +114,7 @@ static class Program
             <body class="help">
             <header class="bar">
             <a class="brand" href="{up}index.html"><img src="{up}images/bolt3d.svg" alt="" width="26" height="26">Bolt3D</a>
-            <nav><a href="{up}help/index.html">Help</a><a href="{Repository}">GitHub</a></nav>
+            <nav><a href="{up}features.html">Features</a><a href="{up}help/index.html">Help</a><a href="{Repository}">GitHub</a></nav>
             <div class="search"><input type="search" id="search" placeholder="Search help" aria-label="Search help" autocomplete="off" data-root="{up}help/"><ol id="hits" hidden></ol></div>
             </header>
             <div class="columns">
