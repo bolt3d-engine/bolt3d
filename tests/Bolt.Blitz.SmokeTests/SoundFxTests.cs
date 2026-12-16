@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -8,7 +9,7 @@ namespace Bolt.Blitz.SmokeTests;
 [Trait("Category", "Gpu")]
 public sealed class SoundFxTests
 {
-    static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
+    static string Here([CallerFilePath] string thisFile = "") => RepositoryFolders.SourceFolder(thisFile);
 
     [Fact]
     public void The_sample_goes_through_its_rooms_and_filters()

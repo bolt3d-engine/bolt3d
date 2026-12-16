@@ -140,6 +140,13 @@ while (window.IsOpen)
   sees the same keys and mouse.
 - Only keys and the pad give a button, check box or slider the focus. Clicking one clears the focus, so a HUD button
   clicked once is not pressed again by the player's Space; clicking a text field gives it the focus and the keys.
+- A panel shown for the first time (its id not among the last frame's panels) gives its first focusable control the
+  focus at `End`, while `KeysEnabled` and `FocusNewPanels` (the default) are true: the first such panel in drawing
+  order, and not in a frame where a key moved the focus or `Focus` gave it. `Hidden()` tells the GUI it was not drawn
+  for a while: the next frame's panels all count as new, and the old focus is dropped (the Blitz `GuiBegin` calls it
+  for a GUI that reappears; the tweaks overlay sets `FocusNewPanels = false`). It does not show the ring, which still
+  needs a key. `FocusedId` is the focused control's id (or null); `Focus(id)` gives that control the focus when it is
+  next drawn, this frame or the next (an id no control answers by then is dropped), and `Focus(null)` takes it away.
 - `WantsMouse` and `WantsKeys` describe the last `End`. `WantsMouse`: the pointer was over a panel, an interactive
   control (a button, check box, slider or text field) or a scroll region, or held a press on a control; labels,
   progress bars, images and spinners outside a panel are click-through, as a HUD needs. `WantsKeys`: a text field had
@@ -283,8 +290,10 @@ events are raised on the window's thread while it processes events: in `window.P
 rethrown from the next `PumpEvents` or frame end. The same holds for `Window.Resized`.
 
 **Timing.** `Timing.WaitUntil(timestamp)` and `Timing.Wait(duration)` wait accurately without keeping a core busy (a
-high-resolution timer on Windows 10 1803 and later, else `Thread.Sleep` followed by a short spin). `window.TargetFps`
-uses them.
+high-resolution timer on Windows 10 1803 and later, `nanosleep` on macOS and Linux, else `Thread.Sleep`; then a short
+spin). `window.TargetFps` uses them. On macOS a process the system treats as a background one (a launchd agent with
+`ProcessType` Background, such as a job runner, with the screen locked) has its timers delayed by up to 200 ms, so its
+frames run late; started as an application (or under `taskpolicy -a`) they are on time.
 
 **Window placement and content scale.** `new Window(w, h, title, visible: false)` creates the window hidden, so it can be
 sized and placed before `IsVisible = true`. `SetClientSize(width, height)` sets the client area in physical pixels on
@@ -296,6 +305,12 @@ times `ContentScale` to `SetClientSize`. `CancelClose()` keeps the window open a
 mode is never changed. `Width` and `Height` follow, and `false` puts the window back where it was. It stays false while no
 monitor is awake, so read it back. The window is minimised when it loses the focus; on macOS other windows come in front of
 it instead. `VisibleArea` is the part of the client area a Mac's camera housing leaves free (elsewhere all of it).
+
+**No window restoration on macOS.** In an app bundle (an exported game) the first window registers the user default
+`ApplePersistenceIgnoreState` = YES for the process before GLFW starts AppKit (`MacRestoration`): a game makes its own
+windows, and with restoration on, a launch after the app quit unexpectedly can stop inside `glfwInit` on AppKit's alert
+"quit unexpectedly while reopening windows" until somebody answers it. AppKit notes the setting with one line on
+standard error. `bolt run` is not a bundle and is left alone.
 
 **Cursor.** `window.CursorVisible` shows or hides the pointer over the window; `window.SetMousePosition(position)` moves
 it (physical pixels, origin top-left) and `Mouse.Position` reports the new position at once.

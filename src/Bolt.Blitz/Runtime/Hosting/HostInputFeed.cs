@@ -130,7 +130,7 @@ internal sealed class HostInputFeed
         window.Mouse.ButtonReleased += button =>
         {
             if (RealMouseIgnored) return;
-            if (button == MouseButton.Left && runtime is not null) guiPointerReleased = true;
+            if (button == MouseButton.Left && ForGui) guiPointerReleased = true;
             OnButton(BlitzButton(button), false);
         };
         window.Mouse.Scrolled += notches =>

@@ -122,7 +122,7 @@ public class HostilePeerTests
         public static (NetSession? Joiner, RawPeer Host) Hosting(INetTransport transport, byte[] answer)
         {
             var listening = transport.Listen(IPAddress.Loopback, 0)!;
-            var accepted = Task.Run(() =>
+            var accepted = OnOwnThread(() =>
             {
                 var c = listening.Accept()!;
                 Assert.IsType<Hello>(FrameCodec.Read(c.Stream));

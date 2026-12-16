@@ -10,7 +10,7 @@ public sealed partial class World
     public Func<string, string>? ModelFileLookup { get; set; }
 
     /// <summary><paramref name="fullPath"/> through <see cref="ModelFileLookup"/>, then matched in any case
-    /// (<see cref="FileNames.MatchExistingCase"/>).</summary>
-    internal string ModelFile(string fullPath) =>
-        FileNames.MatchExistingCase(ModelFileLookup is { } lookup ? lookup(fullPath) : fullPath);
+    /// (<see cref="FileNames.MatchExistingCase"/>, through <paramref name="cache"/> when one is given).</summary>
+    internal string ModelFile(string fullPath, FileNameCache? cache = null) =>
+        FileNames.MatchExistingCase(ModelFileLookup is { } lookup ? lookup(fullPath) : fullPath, cache);
 }

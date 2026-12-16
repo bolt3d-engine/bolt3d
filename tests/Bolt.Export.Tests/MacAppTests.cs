@@ -11,12 +11,39 @@ namespace Bolt.Export.Tests;
 /// once for the class. The export tools come from Bolt's own <c>export-tools</c> folder (or <c>BOLT_EXPORT_TOOLS</c>);
 /// the first run on a computer fetches what is missing, as <c>bolt export --get-tools</c> does. Each build takes a minute
 /// or more, so the class is marked <c>[Trait("Category", "Slow")]</c>: <c>dotnet test tests/Bolt.Export.Tests --filter
-/// "Category!=Slow"</c> leaves it out, <c>--filter "Category=Slow"</c> runs only it.</summary>
+/// "Category!=Slow"</c> leaves it out, <c>--filter "Category=Slow"</c> runs only it.
+/// <para>The game is exported from a copy whose <c>export.json</c> has an id of its own for each run (<see cref="Id"/>):
+/// macOS keeps what it knows about an app (its saved windows, whether it crashed) by bundle id, and an app of an
+/// earlier run, or of an earlier Bolt, must not change how this one starts.</para></summary>
 public sealed class CargoHillApps : IDisposable
 {
     public string Root { get; } = Directory.CreateTempSubdirectory("bolt-cargo-hill-").FullName;
 
     public static string GameFolder => Path.Combine(Repo.Root, "samples", "blitz", "games", "cargo-hill");
+
+    /// <summary>The id the exported apps have, new for each run: "cargo-hill-" and 8 hexadecimal digits.</summary>
+    public string Id { get; } = "cargo-hill-" + Guid.NewGuid().ToString("N")[..8];
+
+    readonly Lazy<string> copy;
+
+    public CargoHillApps() => copy = new(CopyGame);
+
+    /// <summary>The copy of the game that is exported, with <see cref="Id"/> in its export.json.</summary>
+    string CopyGame()
+    {
+        var folder = Path.Combine(Root, "game");
+        foreach (var file in Directory.EnumerateFiles(GameFolder, "*", SearchOption.AllDirectories))
+        {
+            var to = Path.Combine(folder, Path.GetRelativePath(GameFolder, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(file, to);
+        }
+        var json = Path.Combine(folder, "export.json");
+        var text = File.ReadAllText(json);
+        Assert.Contains("\"cargo-hill-2moe\"", text);
+        File.WriteAllText(json, text.Replace("\"cargo-hill-2moe\"", $"\"{Id}\""));
+        return folder;
+    }
 
     readonly Dictionary<AppKind, Task<Built>> builds = [];
 
@@ -53,7 +80,7 @@ public sealed class CargoHillApps : IDisposable
             // A space, an accent and an apostrophe, as in a folder named "Jeux d'été": MSBuild once failed on the apostrophe.
             var output = Path.Combine(Root, (kind == AppKind.Native ? "native" : "dotnet") + " d'été");
             var clock = Stopwatch.StartNew();
-            var (exit, stdout, stderr) = Export([Path.Combine(GameFolder, "main.bb"), "--out", output, .. kindWords]);
+            var (exit, stdout, stderr) = Export([Path.Combine(copy.Value, "main.bb"), "--out", output, .. kindWords]);
             Assert.True(exit == 0, $"bolt export: exit {exit}\n{stdout}\n{stderr}");
             var app = OperatingSystem.IsWindows() ? Path.Combine(output, "windows-" + ExportTools.ThisProcessor(), "Cargo Hill")
                 : OperatingSystem.IsLinux() ? Path.Combine(output, "linux-" + ExportTools.ThisProcessor(), "Cargo Hill")
@@ -131,7 +158,7 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
         Assert.True(icns.Length > 10_000);
 
         var plist = MacPackagerTests.Plist(Path.Combine(app, "Contents", "Info.plist"));
-        Assert.Equal("bolt3d.cargo-hill-2moe", plist.GetProperty("CFBundleIdentifier").GetString());   // the id in export.json
+        Assert.Equal("bolt3d." + apps.Id, plist.GetProperty("CFBundleIdentifier").GetString());   // the id in export.json
         Assert.Equal("Cargo Hill", plist.GetProperty("CFBundleName").GetString());
         Assert.Equal("Cargo Hill", plist.GetProperty("CFBundleExecutable").GetString());
         Assert.Equal("1.0", plist.GetProperty("CFBundleShortVersionString").GetString());
@@ -143,7 +170,7 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
         await ToolProcess.RunCheckedAsync("codesign", ["--verify", "--strict", "--deep", "--verbose=2", app], "verify", CancellationToken.None);
         var details = await ToolProcess.RunCheckedAsync("codesign", ["-dv", app], "codesign -dv", CancellationToken.None);
         Assert.Contains("Signature=adhoc", details);
-        Assert.Contains("Identifier=bolt3d.cargo-hill-2moe", details);
+        Assert.Contains("Identifier=bolt3d." + apps.Id, details);
         Assert.Contains(ExportCommand.UnsignedNote, built.Stdout);
     }
 
@@ -160,6 +187,9 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
         Assert.Equal(0, ran.ExitCode);
         Assert.Contains("autotest done: 8 of 8 delivered", ran.Output);
         Assert.Equal(expected.Output, ran.Output);
+        // AppKit's own word that it ignores the saved state of the windows (MacRestoration): a launch after a crash
+        // cannot stop on the alert "quit unexpectedly while reopening windows".
+        Assert.Contains("ApplePersistenceIgnoreState", ran.Errors);
     }
 
     /// <summary>The app signed again under the hardened runtime (ad hoc, as <c>--sign -</c>), as <c>--sign</c> does with
@@ -207,7 +237,7 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
         return Path.Combine(Repo.Root, "tools", "Bolt.Cli", "bin", configuration, "net10.0", OperatingSystem.IsWindows() ? "Bolt.Cli.exe" : "Bolt.Cli");
     }
 
-    internal sealed record Ran(int ExitCode, string Output, TimeSpan FirstLine, TimeSpan Total);
+    internal sealed record Ran(int ExitCode, string Output, TimeSpan FirstLine, TimeSpan Total, string Errors = "");
 
     internal static async Task<Ran> Run(string file, string[] arguments, Dictionary<string, string> environment)
     {
@@ -233,7 +263,12 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
                 lines.Add(e.Data);
             }
         };
-        process.ErrorDataReceived += (_, _) => { };
+        var errors = new List<string>();
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null) return;
+            lock (errors) errors.Add(e.Data);
+        };
         process.Start();
         process.StandardInput.Close();
         process.BeginOutputReadLine();
@@ -246,7 +281,8 @@ public sealed class MacAppTests(CargoHillApps apps, ITestOutputHelper output) : 
             throw new TimeoutException(Path.GetFileName(file) + " did not end within 3 minutes");
         }
         process.WaitForExit();
-        lock (lines) return new Ran(process.ExitCode, string.Join("\n", lines), first ?? clock.Elapsed, clock.Elapsed);
+        lock (lines) lock (errors)
+            return new Ran(process.ExitCode, string.Join("\n", lines), first ?? clock.Elapsed, clock.Elapsed, string.Join("\n", errors));
     }
 
     internal static long Size(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);

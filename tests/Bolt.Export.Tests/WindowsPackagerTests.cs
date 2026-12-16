@@ -24,6 +24,19 @@ public sealed class WindowsPackagerTests : IDisposable
 
     static readonly ExportSettings Settings = new() { Id = "cargo-hill", Name = "Cargo Hill", Version = "1.2" };
 
+    [Theory]
+    [InlineData("Cargo Hill", "Cargo Hill")]
+    [InlineData("Game v2.1_b", "Game v2.1_b")]
+    [InlineData("Bob's Game", "Game")]
+    [InlineData("A, B; C=D", "Game")]
+    [InlineData("What? Why", "What- Why")]
+    public void The_assembly_is_named_like_the_executable_when_that_is_safe(string name, string expected)
+    {
+        Assert.Equal(expected, WindowsPackager.AssemblyName(name));
+        var arguments = WindowsPackager.PublishArguments("Game.csproj", AppKind.Native, "win-x64", "pub", "root", null, WindowsPackager.AssemblyName(name));
+        Assert.Equal(expected != "Game", arguments.Any(a => a.StartsWith("-p:AssemblyName=", StringComparison.Ordinal)));
+    }
+
     [Fact] public void Names_Windows_takes()
     {
         Assert.Equal("Cargo Hill", WindowsPackager.FileName("Cargo Hill"));
@@ -142,15 +155,15 @@ public sealed class WindowsPackagerTests : IDisposable
 
     // ----- replacing, with a stand-in for dotnet publish -----
 
-    /// <summary>A "dotnet" that, for <c>publish</c>, puts a copy of Windows' whoami.exe at <c>-o</c>'s Game.exe with a
+    /// <summary>A "dotnet" that, for <c>publish</c>, puts a copy of Windows' whoami.exe at <c>-o</c>'s Game.exe (or the assembly name given) with a
     /// symbols file and a library beside it, or fails as a compile error does.</summary>
     string FakeDotnet(bool fails)
     {
         var script = Path.Combine(root, fails ? "dotnet-fails.cmd" : "dotnet-ok.cmd");
         File.WriteAllText(script, fails
             ? "@echo off\r\necho Game.cs(1,1): error CS1002: ; expected\r\nexit /b 1\r\n"
-            : "@echo off\r\n:loop\r\nif \"%~1\"==\"\" goto done\r\nif \"%~1\"==\"-o\" set \"out=%~2\"\r\nshift\r\ngoto loop\r\n:done\r\n" +
-              "mkdir \"%out%\"\r\ncopy /y \"%SystemRoot%\\System32\\whoami.exe\" \"%out%\\Game.exe\" >nul\r\n" +
+            : "@echo off\r\nset \"exe=Game\"\r\n:loop\r\nif \"%~1\"==\"\" goto done\r\nif \"%~1\"==\"-o\" set \"out=%~2\"\r\nset \"a=%~1\"\r\nif \"%a:~0,16%\"==\"-p:AssemblyName=\" set \"exe=%a:~16%\"\r\nshift\r\ngoto loop\r\n:done\r\n" +
+              "mkdir \"%out%\"\r\ncopy /y \"%SystemRoot%\\System32\\whoami.exe\" \"%out%\\%exe%.exe\" >nul\r\n" +
               "echo lib> \"%out%\\Game.pdb\"\r\necho dll> \"%out%\\glfw3.dll\"\r\n");
         return script;
     }

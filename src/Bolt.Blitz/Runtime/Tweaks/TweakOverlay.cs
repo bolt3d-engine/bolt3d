@@ -7,7 +7,7 @@ namespace Bolt.Blitz;
 /// <summary>The tweaks overlay of a debug run (F1): a panel at the right of the program's picture listing its tweaks
 /// in sections, as sliders and check boxes, and its Watch values. Drawn with a GUI of its own (the dark theme), over
 /// the window, never into the program's picture. Its keys: Up, Down and Tab choose, Left and Right change by a step
-/// (<see cref="TweakOverlayModel.Step"/>), R puts the chosen value (else the one under the pointer) back to its
+/// (<see cref="TweakOverlayModel.Step"/>), R (alone, no modifier) puts the chosen value (else the row seen under the pointer in the list) back to its
 /// default, Ctrl+S (also Command+S on macOS) saves tweaks.cfg. F1 and Escape belong to the window host, which opens and
 /// closes it.</summary>
 internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
@@ -25,11 +25,13 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
     /// <summary>How long the line after Ctrl+S stays, in seconds.</summary>
     const double MessageSeconds = 3;
 
-    readonly Gui gui = new();
+    // Opened with nothing chosen: R resets the tweak under the pointer until a key chooses one.
+    readonly Gui gui = new() { FocusNewPanels = false };
     readonly List<string> labels = [];
     readonly Dictionary<string, Rect> rects = new(StringComparer.OrdinalIgnoreCase);
     float themeScale = -1;
     string? focused, hovered;
+    Rect listRect;
     double messageUntil = double.NegativeInfinity, now;
 
     public bool IsOpen { get; private set; }
@@ -44,6 +46,9 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
 
     /// <summary>"Saved to tweaks.cfg" or "Not saved: why", for a few seconds after Ctrl+S; null otherwise.</summary>
     public string? Message { get; private set; }
+
+    /// <summary>Where the last frame drew the list of tweaks, in pixels of the frame; null before the first frame.</summary>
+    internal Rect? ListRect => listRect.Width <= 0 ? null : new Rect(listRect.X * gui.Scale, listRect.Y * gui.Scale, listRect.Width * gui.Scale, listRect.Height * gui.Scale);
 
     /// <summary>The text of the labels the last frame drew, in order (for tests).</summary>
     internal IReadOnlyList<string> LastLabels => labels;
@@ -62,10 +67,15 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
             Message = null;
         var keys = input.KeysPressed ?? new HashSet<Key>();
         var held = input.KeysDown ?? new HashSet<Key>();
-        ActOnKeys(keys, held);
+        ActOnKeys(keys, held, input.PadPressed ?? new HashSet<GamepadButton>());
 
         // Left and Right are the overlay's own step, not the GUI's twentieth (which a whole-number tweak would lose).
-        var forGui = input with { KeysPressed = keys.Where(k => k is not (Key.Left or Key.Right)).ToHashSet() };
+        var forGui = input with
+        {
+            KeysPressed = keys.Where(k => k is not (Key.Left or Key.Right)).ToHashSet(),
+            PadPressed = (input.PadPressed ?? new HashSet<GamepadButton>())
+                .Where(b => b is not (GamepadButton.DPadLeft or GamepadButton.DPadRight)).ToHashSet(),
+        };
         ChooseScale(frame, area);
         gui.Begin(frame, forGui);
         labels.Clear();
@@ -79,24 +89,31 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
             Label("Tweaks", "title");
             using (gui.Scroll("list", MathF.Max(40, height - FixedHeight)))
                 DrawList(input.Pointer / scale);
+            listRect = gui.LastRect;
             Label("Up/Down choose   Left/Right change", "muted");
             Label(OperatingSystem.IsMacOS() ? "R reset   Cmd+S save   F1 close" : "R reset   Ctrl+S save   F1 close", "muted");
             Label(Message ?? " ", "muted");
         }
         gui.End();
+        // Only a row seen inside the list is under the pointer: the part of a row cut off by the list is not.
+        if (hovered is not null && !listRect.Contains(input.Pointer / scale))
+            hovered = null;
     }
 
-    void ActOnKeys(IReadOnlySet<Key> keys, IReadOnlySet<Key> held)
+    void ActOnKeys(IReadOnlySet<Key> keys, IReadOnlySet<Key> held, IReadOnlySet<GamepadButton> pad)
     {
+        bool Held(Key a, Key b) => held.Contains(a) || held.Contains(b);
+        bool ctrl = Held(Key.ControlLeft, Key.ControlRight), shift = Held(Key.ShiftLeft, Key.ShiftRight),
+            alt = Held(Key.AltLeft, Key.AltRight), super = Held(Key.SuperLeft, Key.SuperRight);
         var chosen = focused ?? hovered;
-        if (keys.Contains(Key.R) && Find(chosen) is { } reset)
+        if (keys.Contains(Key.R) && !ctrl && !shift && !alt && !super && Find(chosen) is { } reset)
             table.Set(reset.Name, reset.Default);
-        int step = (keys.Contains(Key.Right) ? 1 : 0) - (keys.Contains(Key.Left) ? 1 : 0);
+        int step = (keys.Contains(Key.Right) || pad.Contains(GamepadButton.DPadRight) ? 1 : 0)
+                   - (keys.Contains(Key.Left) || pad.Contains(GamepadButton.DPadLeft) ? 1 : 0);
         if (step != 0 && Find(focused) is { } moved)
             table.Set(moved.Name, TweakOverlayModel.Step(moved, step));
-        bool command = held.Contains(Key.ControlLeft) || held.Contains(Key.ControlRight)
-            || (OperatingSystem.IsMacOS() && (held.Contains(Key.SuperLeft) || held.Contains(Key.SuperRight)));
-        if (keys.Contains(Key.S) && command)
+        bool command = ctrl || (OperatingSystem.IsMacOS() && super);
+        if (keys.Contains(Key.S) && command && !shift && !alt)
             Save();
     }
 
@@ -109,9 +126,26 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Message = "Not saved: " + e.Message;
+            Message = "Not saved: " + ShortReason(e);
         }
         messageUntil = now + MessageSeconds;
+    }
+
+    /// <summary>The longest reason shown after "Not saved: ", so that the line fits the panel.</summary>
+    const int ReasonChars = 22;
+
+    /// <summary>Why a save failed, short enough for the panel: the usual causes in a few words, else the first line of
+    /// the exception's text, cut.</summary>
+    internal static string ShortReason(Exception e)
+    {
+        if (e is UnauthorizedAccessException)
+            return "access denied";
+        if (e is DirectoryNotFoundException)
+            return "folder not found";
+        var line = e.Message.Split('\n', '\r')[0].Trim();
+        if (line.Length == 0)
+            return "could not write";
+        return line.Length <= ReasonChars ? line : line[..(ReasonChars - 2)] + "..";
     }
 
     TweakEntry? Find(string? name) => name is null ? null : table.Entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));

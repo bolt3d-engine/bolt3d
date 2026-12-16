@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Bolt.Scene;
 using Bolt.Scene.Loading;
+using Bolt.Testing;
 
 namespace Bolt.Tests.Scene.Loading;
 
@@ -192,7 +193,7 @@ public sealed class BlenderExportTests : IDisposable
     ];
 
     static string IslandFolder([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "..", "..", "samples", "blitz", "island"));
+        Path.GetFullPath(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "..", "..", "..", "..", "samples", "blitz", "island"));
 
     public static IEnumerable<object[]> IslandModels() =>
         Directory.EnumerateFiles(Path.Combine(IslandFolder(), "media"), "*.b3d", SearchOption.AllDirectories)

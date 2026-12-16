@@ -189,14 +189,12 @@ Function DoMenu()
 		If GButton("Quit", 1, "danger") Then choice = 5
 	GuiEndPanel
 	GuiEnd
-	; Enter starts a new game when there is nothing to continue, unless the GUI took it for a button of its own
-	If KeyHit(KEY_ENTER) And GuiWantsKeys() = 0 And canContinue = 0 Then choice = 2
 
 	Select choice
 		Case 1 : GoShop()
 		Case 2
 			If hasSave And campaignWon = 0
-				confirmAction = 1 : SetState ST_CONFIRM
+				confirmAction = 1 : GuiFocus "confirm/No" : SetState ST_CONFIRM
 			Else
 				NewCampaign() : SaveGame() : GoShop()
 			EndIf
@@ -341,6 +339,7 @@ Function GoShop()
 	ResetBattleCamera()
 	HideEntity veil
 	shopTab = 1
+	GuiFocus "go/To the walls!"   ; the shop opens on the battle, so Enter starts it
 	PlayTrack "menu"
 	SetState ST_SHOP
 	If autoTest Then AutoShop()
@@ -377,9 +376,9 @@ Function DoShop()
 	tab = shopTab
 	GuiPanel "tabs", 20, 84, 540, 44, "top-left", "bare"
 		GuiGrid 3
-			If GButton("Defenders", 1, TabClass$(1)) Then tab = 1
-			If GButton("Castle", 1, TabClass$(2)) Then tab = 2
-			If GButton("Spells", 1, TabClass$(3)) Then tab = 3
+			If GButton(TabName$(1), 1, TabClass$(1)) Then tab = 1
+			If GButton(TabName$(2), 1, TabClass$(2)) Then tab = 2
+			If GButton(TabName$(3), 1, TabClass$(3)) Then tab = 3
 		GuiEndGrid
 	GuiEndPanel
 	Select shopTab
@@ -408,6 +407,8 @@ Function DoShop()
 		If GButton("Main menu") Then leave = 1
 	GuiEndPanel
 	GuiEnd
+	; a tab chosen keeps the focus, rather than the first button of the cards it opens
+	If tab <> shopTab Then GuiFocus "tabs/" + TabName$(tab)
 	shopTab = tab
 	If KeyHit(KEY_ENTER) And GuiWantsKeys() = 0 Then go = 1
 	If GuiBack() Then leave = 1
@@ -425,6 +426,14 @@ Function DoShop()
 		SaveGame()
 		SetState ST_MENU
 	EndIf
+End Function
+
+Function TabName$(n)
+	Select n
+		Case 1 : Return "Defenders"
+		Case 2 : Return "Castle"
+	End Select
+	Return "Spells"
 End Function
 
 Function TabClass$(n)

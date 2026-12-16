@@ -33,10 +33,11 @@ nothing.
 | Right click | Hurl a boulder (once learned) |
 | 1 to 4, mouse wheel, Q, E, Tab | Choose a spell |
 | Esc or P | Pause (resume, settings, restart the level, quit to the menu) |
-| Enter | Start the battle (in the shop); New Game (in the menu, with no save) |
+| Enter | Press the chosen button: the shop opens on "To the walls!", each menu on its first choice |
 
 The menus and the shop are Bolt's GUI (`Gui...` commands): the mouse works, and so do the keys, Up and Down or Tab to
-move between the buttons, Enter or Space to press, Esc to go back. Their look, dark wood and brass like the game's own
+move between the buttons, Enter or Space to press, Esc to go back. Each menu opens with its first button chosen, so
+Enter alone takes it; a question ("Start a new game?") opens on No. Their look, dark wood and brass like the game's own
 panels, is the theme file `theme.txt`. Settings: music and sound volume, swapped mouse buttons, screen shake, damage
 numbers, health bars, and the window size (1280 x 720, 1600 x 900 or 1920 x 1080, used from the next start).
 Alt+Enter (Option+Return on a Mac) switches to the full screen and back.

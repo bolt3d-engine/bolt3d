@@ -65,4 +65,33 @@ public sealed class LinuxAppTests(CargoHillApps apps, ITestOutputHelper output) 
         Assert.Contains("autotest done: 8 of 8 delivered", ran.Output);
         Assert.Equal(expected.Output, ran.Output);
     }
+
+    /// <summary>Started with no display server at all (as over SSH), the app says so plainly and ends with 69, as
+    /// <c>bolt run</c> does, instead of an internal error; it writes no <c>last-error.txt</c>.</summary>
+    [LinuxTheory, MemberData(nameof(Kinds))]
+    public async Task The_app_without_a_display_says_so_and_exits_69(AppKind kind)
+    {
+        var built = await apps.Get(kind);
+        var saves = Path.Combine(apps.Root, "saves-nodisplay-" + kind);
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(built.App, "cargo-hill"))
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false,
+        };
+        start.ArgumentList.Add("autotest");
+        foreach (var name in new[] { "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR" }) start.Environment.Remove(name);
+        start.Environment["BOLT_MUTE"] = "1";
+        start.Environment["BOLT_SAVES"] = saves;
+        using var process = System.Diagnostics.Process.Start(start)!;
+        process.StandardInput.Close();
+        var errors = process.StandardError.ReadToEndAsync();
+        _ = process.StandardOutput.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        await process.WaitForExitAsync(timeout.Token);
+        output.WriteLine(await errors);
+        Assert.Equal(69, process.ExitCode);
+        // libwayland may write its own line first ("error: XDG_RUNTIME_DIR is invalid or not set in the environment.").
+        Assert.Contains((await errors).Split('\n'), line => line.StartsWith("Bolt: no display to open a window on.", StringComparison.Ordinal));
+        Assert.DoesNotContain("internal error", await errors);
+        Assert.False(File.Exists(Path.Combine(saves, "last-error.txt")));
+    }
 }

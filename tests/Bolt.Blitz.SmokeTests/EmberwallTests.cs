@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Bolt.Audio;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -17,7 +18,7 @@ namespace Bolt.Blitz.SmokeTests;
 [Trait("Category", "Gpu")]
 public sealed class EmberwallTests(ITestOutputHelper log)
 {
-    static string Here([CallerFilePath] string thisFile = "") => Path.GetDirectoryName(thisFile)!;
+    static string Here([CallerFilePath] string thisFile = "") => RepositoryFolders.SourceFolder(thisFile);
 
     static string GameFolder() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "samples", "blitz", "games", "emberwall"));
 

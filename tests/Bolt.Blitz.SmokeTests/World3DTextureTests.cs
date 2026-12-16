@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -13,7 +14,7 @@ namespace Bolt.Blitz.SmokeTests;
 public sealed class World3DTextureTests
 {
     static string AssetDir([CallerFilePath] string thisFile = "") =>
-        Path.Combine(Path.GetDirectoryName(thisFile)!, "assets") + Path.DirectorySeparatorChar;
+        Path.Combine(RepositoryFolders.SourceFolder(thisFile), "assets") + Path.DirectorySeparatorChar;
 
     static string Header => $"""
         Graphics3D 320,240,0,2

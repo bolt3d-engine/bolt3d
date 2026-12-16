@@ -33,8 +33,16 @@ if (!string.Equals(Path.GetFullPath(home).TrimEnd(Path.DirectorySeparatorChar),
         Console.Error.WriteLine($"'{copy}' does not exist: the test project must reference tools/SmokeRunner.");
         return 64;
     }
-    var start = new System.Diagnostics.ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+    string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+    // On macOS the tests run with the resource policies of an application (taskpolicy -a), as a game started by its
+    // player does. Started from a background launchd agent (a job runner) with the screen locked, they would otherwise
+    // have every timer delayed by up to 200 ms, and pacing tests would measure the throttle, not the engine.
+    bool asApp = OperatingSystem.IsMacOS() && File.Exists("/usr/sbin/taskpolicy");
+    var start = new System.Diagnostics.ProcessStartInfo(asApp ? "/usr/sbin/taskpolicy" : dotnet)
         { UseShellExecute = false, WorkingDirectory = Directory.GetCurrentDirectory() };
+    if (asApp)
+        foreach (string word in (string[])["-a", dotnet])
+            start.ArgumentList.Add(word);
     foreach (string word in (string[])["exec", "--depsfile", stem + ".deps.json", "--runtimeconfig", stem + ".runtimeconfig.json", copy, assembly])
         start.ArgumentList.Add(word);
     if (wanted != null) start.ArgumentList.Add(wanted);

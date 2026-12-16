@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using Bolt.Testing;
 
 namespace Bolt.SmokeTests;
 
@@ -151,7 +152,7 @@ internal static class PictureBaseline
     private static string Rgb(Color c) => $"({c.R}, {c.G}, {c.B})";
 
     /// <summary>The folder of this source file: the test project's folder in the source tree.</summary>
-    private static string SourceFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+    private static string SourceFolder([CallerFilePath] string path = "") => RepositoryFolders.SourceFolder(path);
 
     // ---- PNG writing: 8-bit RGB, one IDAT chunk, no filtering ----
 

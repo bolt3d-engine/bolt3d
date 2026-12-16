@@ -230,7 +230,7 @@ public class MigrationTests
     /// <summary>A host played by hand on <paramref name="listener"/> welcomes a real session as machine 2 of 2.</summary>
     private static (NetSession Joiner, INetConnection Connection) JoinFakeHost(INetTransport transport, INetListener listener, int hostPlayer)
     {
-        var accepted = Task.Run(() =>
+        var accepted = OnOwnThread(() =>
         {
             var c = listener.Accept()!;
             Assert.IsType<Hello>(FrameCodec.Read(c.Stream));

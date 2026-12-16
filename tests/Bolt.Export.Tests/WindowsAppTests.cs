@@ -39,6 +39,9 @@ public sealed class WindowsAppTests(CargoHillApps apps, ITestOutputHelper output
         Assert.Equal("Cargo Hill", version.ProductName);
         Assert.Equal("Cargo Hill", version.FileDescription);
         Assert.Equal("1.0", version.ProductVersion?.Split('+')[0]);
+        Assert.Equal("Cargo Hill", version.CompanyName);
+        Assert.Equal("Copyright © Cargo Hill", version.LegalCopyright);
+        Assert.Equal("Cargo Hill.dll", version.OriginalFilename);
         // The icon is in the executable (Bolt's: export.json names none), its largest picture byte for byte.
         var icon = WindowsIcon.Make(File.ReadAllBytes(DefaultIcon()));
         Assert.True(code.AsSpan().IndexOf(Largest(icon)) >= 0, "the icon is not in the executable");

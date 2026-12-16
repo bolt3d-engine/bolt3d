@@ -16,6 +16,19 @@ public sealed class WindowPlacementSmokeTests(GpuFixture fixture)
         fixture.Window.BeginFrame().Dispose();   // the shared window is current again
     });
 
+    /// <summary>On Linux the GLFW in use is the one in the test's output folder, also where the system has its own
+    /// (Fedora's glfw package): <see cref="BundledGlfw"/>.</summary>
+    [Fact] public void On_Linux_the_GLFW_in_use_is_Bolts_own_not_the_systems() => Gpu(() => {
+        if (!OperatingSystem.IsLinux()) return;
+        _ = fixture.Window.Width;   // a window is open, so GLFW is loaded
+        var glfw = File.ReadAllLines("/proc/self/maps").Where(line => line.Contains('/'))
+            .Select(line => line[line.IndexOf('/')..])   // the mapped file's path, the last field
+            .Where(path => Path.GetFileName(path).StartsWith("libglfw", StringComparison.Ordinal))
+            .Distinct().ToList();
+        Assert.NotEmpty(glfw);
+        Assert.All(glfw, path => Assert.StartsWith(AppContext.BaseDirectory, path));
+    });
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint hwnd);
 

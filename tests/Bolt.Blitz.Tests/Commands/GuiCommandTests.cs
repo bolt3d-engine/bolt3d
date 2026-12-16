@@ -29,6 +29,8 @@ public sealed class GuiCommandTests
     [InlineData("GuiEnd")]
     [InlineData("GuiPanel \"p\", 0, 0, 10, 10")]
     [InlineData("GuiEndRow")]
+    [InlineData("GuiFocus \"p/A\"")]
+    [InlineData("x$ = GuiFocused$()")]
     public void Commands_without_a_window_say_so(string program) =>
         Assert.Equal("This command needs a window", Fails(program).BlitzMessage);
 

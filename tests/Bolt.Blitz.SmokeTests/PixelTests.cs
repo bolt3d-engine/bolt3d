@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bolt.Blitz.Oracle;
 using Xunit.Abstractions;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -14,7 +15,7 @@ namespace Bolt.Blitz.SmokeTests;
 public sealed class PixelTests(ITestOutputHelper log)
 {
     static string AssetDir([CallerFilePath] string thisFile = "") =>
-        Path.Combine(Path.GetDirectoryName(thisFile)!, "assets") + Path.DirectorySeparatorChar;
+        Path.Combine(RepositoryFolders.SourceFolder(thisFile), "assets") + Path.DirectorySeparatorChar;
 
     static string Header => $"""
         Graphics 320,240,0,2
@@ -93,7 +94,7 @@ public sealed class PixelTests(ITestOutputHelper log)
     static void Check(string name, string body, [CallerFilePath] string thisFile = "")
     {
         var source = Header + body + Footer;
-        var expectedPath = Path.Combine(Path.GetDirectoryName(thisFile)!, "Pixel", name + ".txt");
+        var expectedPath = Path.Combine(RepositoryFolders.SourceFolder(thisFile), "Pixel", name + ".txt");
         if (Environment.GetEnvironmentVariable("BOLT_RECORD_ORACLE") == "1")
         {
             Assert.True(Blitz3DOracle.IsAvailable, "BOLT_RECORD_ORACLE=1 needs real Blitz3D (BOLT_BLITZ3D).");

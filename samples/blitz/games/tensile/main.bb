@@ -25,7 +25,7 @@ AppTitle GAME_TITLE
 Graphics3D gW, gH, 32, 2
 SetBuffer BackBuffer()
 ApplyLook()
-SeedRnd MilliSecs()
+If gAutoTest Then SeedRnd 1 Else SeedRnd MilliSecs()
 
 LoadFonts()
 LoadAudio()

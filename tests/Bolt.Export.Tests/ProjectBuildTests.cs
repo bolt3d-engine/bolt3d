@@ -78,6 +78,14 @@ public class ProjectBuildTests
         Assert.Contains("Bob&apos;s &quot;Big&quot; &lt;Game&gt; &amp;", xml);
     }
 
+    [Fact]
+    public void The_version_information_names_the_game_not_Game()
+    {
+        var xml = ProjectWriter.ProjectFile(new ExportSettings { Id = "x-1", Name = "Cargo & Hill", Version = "1.2" }, AppContext.BaseDirectory);
+        Assert.Contains("<Company>Cargo &amp; Hill</Company>", xml);
+        Assert.Contains("<Copyright>Copyright © Cargo &amp; Hill</Copyright>", xml);
+    }
+
     /// <summary>NativeAOT before 10.0.13 jumps to address 0 on macOS when a program that left SA_SIGINFO on SIGUSR1
     /// starts the app (dotnet/runtime#132900), so a native build on an older SDK takes a newer runtime.</summary>
     [Theory]

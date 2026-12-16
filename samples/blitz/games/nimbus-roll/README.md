@@ -32,6 +32,8 @@ Alt+Enter (Option+Return on a Mac) switches to the full screen and back. The win
 
 Every key but the arrows, Esc, P and F12 can be changed in Settings > Controls. The menus are Bolt's GUI: Up/Down (or
 Tab) move between choices, Enter or a click picks, Left/Right move a slider, Esc goes back. The gamepad works there too.
+Each menu opens on its first choice, so Enter alone picks it; the level select opens on the next level to play and
+shows the blurb of the level chosen.
 
 ## The game
 

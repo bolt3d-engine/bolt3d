@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bolt.SmokeTests;
 using Bolt.Tests.Scene.Loading;
+using Bolt.Testing;
 
 namespace Bolt.Blitz.SmokeTests;
 
@@ -54,11 +55,11 @@ public sealed class World3DSceneTests
         return data;
     }
 
-    static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(Path.GetDirectoryName(thisFile)!, "Scenes");
+    static string Folder([CallerFilePath] string thisFile = "") => Path.Combine(RepositoryFolders.SourceFolder(thisFile), "Scenes");
 
     /// <summary>samples/blitz/level/media/oa_dm1: the real level and its textures.</summary>
     static string RealLevelFolder([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "samples", "blitz", "level", "media", "oa_dm1"));
+        Path.GetFullPath(Path.Combine(RepositoryFolders.SourceFolder(thisFile), "..", "..", "samples", "blitz", "level", "media", "oa_dm1"));
 
     [Theory]
     [MemberData(nameof(Scenes))]

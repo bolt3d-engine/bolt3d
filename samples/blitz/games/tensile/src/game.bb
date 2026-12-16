@@ -30,7 +30,7 @@ End Function
 
 ; Builds chamber n and plays it. Returns RESULT_MENU, RESULT_DONE or RESULT_RESTART.
 Function RunLevel(n)
-	Local t0 = MilliSecs()
+	Local t0 = GameMs()
 	LoadingScreen(n, 0.05)
 	ClearLevel()
 	gMenuScene = 0
@@ -43,8 +43,8 @@ Function RunLevel(n)
 	MakePlayer(gSpawnX, gSpawnY, gSpawnZ, gSpawnYaw)
 	For k = 1 To 20 : UpdateWorld : Next
 	Local minWait = 1400 : If gQuick Or gAutoTest Then minWait = 300
-	While MilliSecs() - t0 < minWait
-		LoadingScreen(n, 0.5 + 0.5 * (MilliSecs() - t0) / Float(minWait))
+	While GameMs() - t0 < minWait
+		LoadingScreen(n, 0.5 + 0.5 * (GameMs() - t0) / Float(minWait))
 	Wend
 	LoadingScreen(n, 1)
 	Music("nebula/chamber.ogg")
@@ -132,7 +132,7 @@ Function RunLevel(n)
 			gPendingShot = ""
 		EndIf
 		UpdateMusic(dt)
-		Flip
+		GameFlip()
 
 		If gAutoFail <> "" Then Exit
 		If doneT > 1.3 Then Exit
@@ -304,7 +304,7 @@ Function PauseMenu()
 			If Pressed("Quit to menu") Then choice = 4
 		GuiEndPanel
 		GuiEnd
-		Flip
+		GameFlip()
 		If gAutoTest
 			gPageTime = gPageTime + 1.0 / 60
 			If gPageTime > 0.8 Then SaveShot("30_pause") : gPageTime = 0 : Exit
@@ -333,9 +333,9 @@ End Function
 Function CompleteScreen(n, best)
 	ShowPointer
 	FlushKeys : FlushMouse
-	Local t# = 0, lastT = MilliSecs()
+	Local t# = 0, lastT = GameMs()
 	Repeat
-		Local now = MilliSecs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
+		Local now = GameMs(), dt# = Min(0.05, (now - lastT) / 1000.0) : lastT = now
 		t = t + dt
 		SetBuffer BackBuffer()
 		ClsColor 236, 238, 242 : Cls
@@ -356,18 +356,20 @@ Function CompleteScreen(n, best)
 		Local nextLabel$ = "Next chamber"
 		If n = LEVEL_COUNT Then nextLabel = "Finish"
 		Local choice = 0
+		; the keys reach the buttons after 0.3 s, so a jump pressed at the finish does not go on; "Next" has the focus
+		GuiKeys t > 0.3
 		GuiBegin
 		GuiPanel "complete", 0, 146, 288, 128, "center"
 			If Pressed(nextLabel, "dark") Then choice = 1
 			If Pressed("Main menu", "light") Then choice = 2
 		GuiEndPanel
 		GuiEnd
+		GuiKeys 1
+		If t <= 0.3 Then GuiFocus "complete/" + nextLabel
 		If gShots And t > 0.9 Then SaveShot("2" + n + "_complete")
 		UpdateMusic(dt)
-		Flip
+		GameFlip()
 		If gAutoTest And t > 1.3 Then Return RESULT_DONE
-		; Enter or Space with no button chosen by the keys goes on, as the dark button says
-		If KeyHit(K_ENTER) + KeyHit(K_SPACE) > 0 And GuiWantsKeys() = 0 And t > 0.3 Then choice = 1
 		If choice = 1 Then Return RESULT_DONE
 		If choice = 2 Or GuiBack() Then Return RESULT_MENU
 	Forever
@@ -413,7 +415,7 @@ Function BeautyShots()
 		gHintTimer = 0
 		RenderWorld
 		SaveShot("b" + n + "_" + name)
-		Flip
+		GameFlip()
 	Forever
 End Function
 

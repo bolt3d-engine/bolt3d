@@ -57,7 +57,8 @@ complete screen with the time and the best time, and a "thank you for playing" e
 The menus, the settings, the pause menu and the chamber-complete screen are Bolt's GUI (`GuiPanel`, `GuiButton`,
 `GuiSlider`, `GuiCheckBox`), in the game's own look from `theme.txt`: graphite and white with the tether's amber. Up
 and Down (or Tab) choose, Enter or Space press, Left and Right move a slider, Esc goes back one page; the mouse works
-too. On the chamber-complete screen Enter goes on to the next chamber. Intro cards, the loading screens, the credits
+too. Each page opens on its first choice; on the chamber-complete screen Enter goes on to the next chamber (after a
+moment, so a jump held at the finish does not). Intro cards, the loading screens, the credits
 and the HUD are drawn by the game itself.
 
 ## Saved settings and progress
@@ -84,7 +85,7 @@ Words after `--` change how the game runs (any order):
 
 | Word | Effect |
 |---|---|
-| `autotest` | Short intro, then the autopilot plays all three chambers with the real input and physics, shows the ending and the credits, and ends. A chamber it cannot finish stops the program with an error naming the step. Neither reads nor writes the saved settings. |
+| `autotest` | Short intro, then the autopilot plays all three chambers with the real input and physics, shows the ending and the credits, and ends. A chamber it cannot finish stops the program with an error naming the step. Neither reads nor writes the saved settings. Its clock steps exactly 1/60 s per `Flip` and its random numbers start from a fixed seed, so the printed result is the same in every run, however fast the machine is. Normal play uses real time. |
 | `shots` | Saves screenshots (BMP) into `samples/blitz/games/tensile/shots/` on the way (with `autotest`: every menu page too) |
 | `beauty` | Saves framed pictures of each chamber into `shots/` and ends |
 | `level N` | Starts chamber N at once (with `autotest`: from chamber N to the end) |

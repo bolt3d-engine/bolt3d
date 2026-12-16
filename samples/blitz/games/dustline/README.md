@@ -37,7 +37,7 @@ applies the next time the game starts.
 
 When the rocket lands a panel asks how many colonists to take (Left/Right or the buttons, Enter or the Take
 button). The game waits for you. In menus: Up/Down (or Tab) or the mouse choose, Enter, Space or a click picks,
-Left/Right move a volume slider, Esc goes back.
+Left/Right move a volume slider, Esc goes back. Each menu opens on its first choice, so Enter alone picks it.
 
 ## The game
 
