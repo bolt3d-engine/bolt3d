@@ -133,3 +133,18 @@ Function Max#(a#, b#)
 	If a > b Then Return a
 	Return b
 End Function
+
+; ---- The clock of the screens and the chambers ----
+; Real time, except in "autotest": there every Flip is exactly 1/60 s, so what the screens wait for and what the
+; autopilot does is the same in every run, however fast or slow the machine is.
+Global gTestFrames = 0
+
+Function GameMs()
+	If gAutoTest Then Return (gTestFrames * 50) / 3
+	Return MilliSecs()
+End Function
+
+Function GameFlip()
+	gTestFrames = gTestFrames + 1
+	Flip
+End Function
