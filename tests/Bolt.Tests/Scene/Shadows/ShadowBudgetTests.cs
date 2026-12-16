@@ -459,10 +459,21 @@ public class ShadowBudgetTests
         for (var warm = 0; warm < 3; warm++)
             Assert.NotNull(shadows.Render(tf.Frame, pass, w.Renderer.Scene.Lights, list.Lights, camera, pass.Transform, window));
         Clear(fake);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
-            shadows.Render(tf.Frame, pass, w.Renderer.Scene.Lights, list.Lights, camera, pass.Transform, window);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // The runtime allocates once now and then on this thread while it tiers the code up (a few KB, at a different
+        // pass each run, mostly when other tests run beside this one). A pass that allocates every time never settles:
+        // so batches of passes are measured until 20 in a row allocate nothing, within 400 batches.
+        long worst = 0;
+        var quiet = 0;
+        for (var batch = 0; batch < 400 && quiet < 20; batch++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 50; i++)
+                shadows.Render(tf.Frame, pass, w.Renderer.Scene.Lights, list.Lights, camera, pass.Transform, window);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (allocated == 0) quiet++;
+            else (quiet, worst) = (0, allocated);
+        }
+        Assert.True(quiet >= 20, $"a pass that only reuses tiles still allocates ({worst} bytes in the last batch that did)");
         Assert.Empty(fake.Calls);                             // nothing drawn: every tile reused
         Assert.Equal(4, shadows.Set.Lights.Count);
         _ = light;
