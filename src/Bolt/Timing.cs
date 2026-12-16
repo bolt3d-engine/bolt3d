@@ -61,9 +61,9 @@ public static partial class Timing
             long now = Stopwatch.GetTimestamp();
             double remaining = (timestamp - now) / (double)Stopwatch.Frequency;
             if (remaining <= 0) return;
-            if (timer != null && remaining > SpinSeconds)
+            if (timer != null && remaining > SpinSeconds + timer.Lateness)
             {
-                timer.Sleep(remaining - SpinSeconds);
+                timer.Sleep(remaining - SpinSeconds - timer.Lateness);
                 t_blockedTicks += Stopwatch.GetTimestamp() - now;
             }
             else if (timer == null && remaining > s_sleepGranularity + 0.0005)
@@ -109,6 +109,15 @@ public static partial class Timing
     internal static double NextSleepGranularity(double current, double took) =>
         Math.Max(Math.Min(took, 0.020), current * 0.99);
 
+    /// <summary>The wake-up lateness estimate after a nanosleep that woke <paramref name="late"/> seconds after it was due:
+    /// the latest recent one, forgotten by 2 % a sleep, and capped at 4 ms. A system that coalesces timers (macOS with
+    /// the screen locked: every wake-up about 2 ms late) is then asked to wake that much earlier, and the frame stays on
+    /// time; a sleep delayed far more (a background process, 200 ms) is not chased with as long a spin.</summary>
+    internal static double NextLateness(double current, double late) =>
+        Math.Min(Math.Max(late, current * 0.98), MaxLateness);
+
+    private const double MaxLateness = 0.004;
+
     /// <summary>For tests: whether this thread waits on a high-resolution timer or nanosleep (else on the Thread.Sleep
     /// fallback).</summary>
     internal static bool HasHighResolutionTimer => Timer() != null;
@@ -128,12 +137,18 @@ public static partial class Timing
     private interface ISleeper
     {
         void Sleep(double seconds);
+
+        /// <summary>Seconds by which to wake before the moment asked for, to make up for how late wake-ups come.</summary>
+        double Lateness { get; }
     }
 
     /// <summary>POSIX nanosleep (macOS and Linux): asked for the exact time left, it wakes within tens of microseconds
-    /// when the system is not coalescing timers. An interrupted sleep returns early; the wait loop sleeps again.</summary>
+    /// when the system is not coalescing timers; when it is, <see cref="Lateness"/> learns by how much. An interrupted
+    /// sleep returns early; the wait loop sleeps again.</summary>
     private sealed partial class NanoSleeper : ISleeper
     {
+        public double Lateness { get; private set; }
+
         public static NanoSleeper? Create()
         {
             try
@@ -149,8 +164,10 @@ public static partial class Timing
         {
             if (seconds <= 0) return;
             var request = new TimeSpec { Seconds = (nint)seconds, Nanoseconds = (nint)((seconds - Math.Floor(seconds)) * 1e9) };
-            if (OperatingSystem.IsMacOS()) MacNanosleep(in request, 0);
-            else LinuxNanosleep(in request, 0);
+            long start = Stopwatch.GetTimestamp();
+            int result = OperatingSystem.IsMacOS() ? MacNanosleep(in request, 0) : LinuxNanosleep(in request, 0);
+            if (result == 0)
+                Lateness = NextLateness(Lateness, Stopwatch.GetElapsedTime(start).TotalSeconds - seconds);
         }
 
         private struct TimeSpec
@@ -169,6 +186,8 @@ public static partial class Timing
     /// <summary>A Win32 high-resolution waitable timer; its handle closes when it is collected.</summary>
     private sealed partial class WaitTimer(SafeWaitHandle handle) : ISleeper
     {
+        public double Lateness => 0;   // its lateness is what SpinSeconds covers
+
         private const uint CreateWaitableTimerHighResolution = 0x2;
         private const uint TimerAllAccess = 0x1F0003;
 
