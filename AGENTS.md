@@ -95,7 +95,7 @@ the new game's `.claude/skills/`.
 
 | Need | Read |
 |---|---|
-| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (684 pages) |
+| One command: signature, arguments, example | `bolt help <Command>`, or `docs/help/commands/<CommandName>.md` (711 pages) |
 | Commands by topic (physics-3d, physics-2d, camera-effects, shadow, sprite, audio, input, file…) | `bolt help physics-3d` (the page and every command's signature), or `docs/help/categories/<topic>.md` |
 | The language: types, arrays, functions, Include, Data | `bolt help arrays` and so on, or `docs/help/language/` |
 | Recipes: frame time, camera shake, smooth follow, easing menus, tuning with tweaks, levels of detail | `bolt help camera-shake` and so on, or `docs/help/cookbook/` |
