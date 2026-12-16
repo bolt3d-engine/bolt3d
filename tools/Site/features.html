@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features - Bolt3D</title>
+<meta name="description" content="What Bolt3D does: runs Blitz3D programs, adds 173 commands for shadows, water, camera effects, physics, sound effects and game menus, and comes with an editor, help and app export.">
+<meta property="og:title" content="Bolt3D features">
+<meta property="og:description" content="Blitz3D's language and commands, plus shadows, water, camera effects, physics, an editor and app export.">
+<meta property="og:image" content="https://bolt3d-engine.github.io/bolt3d/images/feature-cave.jpg">
+<link rel="icon" href="images/bolt3d.svg">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="home features">
+<header class="bar">
+<a class="brand" href="index.html"><img src="images/bolt3d.svg" alt="" width="26" height="26">Bolt3D</a>
+<nav><a href="features.html" aria-current="page">Features</a><a href="help/index.html">Help</a><a href="https://github.com/bolt3d-engine/bolt3d">GitHub</a></nav>
+</header>
+<main>
+
+<section class="intro">
+<h1>What Bolt3D does</h1>
+<p>Bolt3D runs the Blitz BASIC programs you wrote for Blitz3D, and gives you what Blitz3D never had: shadows, water, camera effects, physics, sound effects, menus, an editor with the help built in, and apps for players who do not have Bolt3D. It is all part of the engine, with no add-on libraries to find.</p>
+<nav class="jump" aria-label="On this page">
+<a href="#compatible">Blitz3D programs</a><a href="#graphics">Lighting and shadows</a><a href="#effects">Camera effects</a><a href="#water">Water and mirrors</a><a href="#physics">Physics</a><a href="#sound">Sound</a><a href="#models">Models and levels</a><a href="#game">Menus and settings</a><a href="#editor">The editor</a><a href="#export">Apps</a><a href="#agents">AI agents</a><a href="#csharp">C#</a><a href="#platforms">Where it runs</a>
+</nav>
+</section>
+
+<section class="feature" id="compatible">
+<div>
+<h2>Your Blitz3D programs run</h2>
+<p>Bolt3D is a new compiler and engine for the whole Blitz BASIC language and Blitz3D's 2D and 3D command sets. Old <code>.bb</code> files compile and run unchanged.</p>
+<ul>
+<li><strong>534 of Blitz3D's 536 commands</strong> are in. The two missing are <code>CallDLL</code> and <code>RuntimeStats</code>.</li>
+<li><strong>All 46</strong> of the basic tutorials and 3D samples that come with Blitz3D run.</li>
+<li><strong>Checked against the real thing.</strong> The same test programs run on Blitz3D 1.98 and on Bolt3D, and what they print and the 2D pixels they draw are compared.</li>
+<li><strong>Debug mode</strong> as you know it: array bounds checks, the line of every error and the call stack.</li>
+<li><code>bolt check game.bb</code> tells you before a run whether a program uses anything Bolt3D does not have.</li>
+</ul>
+<p class="more"><a href="https://github.com/bolt3d-engine/bolt3d/blob/main/docs/blitz-differences.md">Every known difference from Blitz3D</a></p>
+</div>
+<figure><img src="images/island.webp" width="640" height="360" loading="lazy" alt="The island demo: a cave, palms and the sea"><figcaption>The island demo is one Blitz BASIC program.</figcaption></figure>
+</section>
+
+<section class="feature" id="graphics">
+<div>
+<h2>Lighting, shadows and surfaces</h2>
+<p>Blitz3D's scenes, lit as a modern engine lights them, when you ask for it.</p>
+<ul>
+<li><strong>Shadows</strong> from directional, spot and point lights, with soft edges: <code>LightShadows</code>, <code>EntityCastShadows</code>, <code>EntityReceiveShadows</code>.</li>
+<li><strong>Per-pixel lighting</strong> with <code>LightingMode 1</code>, and 32 lights instead of 8 when you run with <code>--no-compat-3d</code>.</li>
+<li><strong>Normal maps and specular maps</strong>: <code>TextureRole</code> says what a texture does.</li>
+<li><strong>Thousands of copies</strong> of a tree or a stone for the cost of one, with <code>CopyEntityInstance</code>.</li>
+<li><strong>Plants that sway</strong> in the wind without animation data: <code>EntitySway</code>.</li>
+<li><strong>Cube maps</strong> drawn from the world, with <code>RenderCubeMap</code>.</li>
+</ul>
+<p class="more"><a href="help/categories/shadow.html">Shadows in the help</a> · <a href="help/tutorials/06-shadows.html">The shadows tutorial</a></p>
+</div>
+<figure><img src="images/feature-cave.jpg" width="960" height="540" loading="lazy" alt="A pirate cave lit by torches, with gold and a pool"><figcaption>Torchlight and shadows in the cave, glow on the gold, and the coin's emblem in a normal map.</figcaption></figure>
+</section>
+
+<section class="feature" id="effects">
+<div>
+<h2>Camera effects</h2>
+<p>Effects work on the picture a camera has drawn. Make one, set it, and attach it to a camera. They chain, and one effect can be on several cameras for split screen.</p>
+<ul>
+<li><strong>Glow</strong> (bloom), <strong>blur</strong> and <strong>depth of field</strong>.</li>
+<li><strong>God rays</strong>: light streaming through the leaves to the sky.</li>
+<li><strong>Colour filter</strong> for brightness, contrast and tint, and <strong>wobble</strong> for heat haze or a view through water.</li>
+<li><strong>Edge smoothing</strong> (FXAA).</li>
+<li><strong>Your own shaders</strong>: <code>LoadEffect</code> takes a GLSL file, and <code>EffectFloat</code>, <code>EffectColor</code> and <code>EffectTexture</code> set its values.</li>
+</ul>
+<p class="more"><a href="help/categories/camera-effects.html">Camera effects in the help</a></p>
+</div>
+<figure class="pair"><img src="images/feature-godrays.jpg" width="960" height="540" loading="lazy" alt="Sunlight streaming through palm fronds"><img src="images/feature-focus.jpg" width="960" height="540" loading="lazy" alt="A barrel in focus in front of a blurred cave"><figcaption>God rays through the palms, and depth of field in the cave.</figcaption></figure>
+</section>
+
+<section class="feature" id="water">
+<div>
+<h2>Water, mirrors and pictures in pictures</h2>
+<p>There is no ready-made water object. Instead there are building blocks, and water, mirrors, glass, monitors and an underwater view are each a few lines.</p>
+<ul>
+<li><strong>Render to texture</strong>: <code>RenderCamera</code> draws what a camera sees into a texture, for monitors, maps and portals.</li>
+<li><strong>Reflections</strong>: <code>MirrorEntity</code> and <code>CameraClipPlane</code> put a camera under the surface; <code>CreateMirror</code> makes a flat mirror.</li>
+<li><strong>Refraction</strong>: <code>SceneTexture()</code> shows what is behind the surface being drawn.</li>
+<li><strong>Fresnel and distortion</strong>: reflections that grow at a low angle, and ripples that bend what is behind them.</li>
+</ul>
+<p class="more"><a href="https://github.com/bolt3d-engine/bolt3d/tree/main/samples/blitz/lake">The lake example</a> · <a href="https://github.com/bolt3d-engine/bolt3d/tree/main/samples/blitz/mirror">The mirror example</a></p>
+</div>
+<figure class="pair"><img src="images/feature-reflection.jpg" width="960" height="540" loading="lazy" alt="An island reflected in a calm sea"><img src="images/feature-underwater.jpg" width="960" height="540" loading="lazy" alt="A shark and crabs dancing on a disco floor under the sea"><figcaption>The island in the sea's mirror, and the view under water.</figcaption></figure>
+</section>
+
+<section class="feature" id="physics">
+<div>
+<h2>3D and 2D physics</h2>
+<p>Bodies that fall, roll, bounce and stack, in a few commands. 3D physics runs on BEPUphysics and 2D on Aether.Physics2D.</p>
+<ul>
+<li><strong>3D bodies</strong>: <code>EntityBody entity, mass</code>, then <code>UpdateWorld</code>. Push, force, twist, friction and bounce. Mass 0 is static, and moving a static body makes it a platform that carries what stands on it.</li>
+<li><strong>Joints</strong> for ropes, doors, chains and swings: ball, hinge with limits, fixed and spring.</li>
+<li><strong>Contacts</strong> in Blitz3D's own collision lists, with <code>CollisionForce</code> for how hard they hit.</li>
+<li><strong>2D bodies in pixels</strong> from images, boxes, circles and lines, with pins, welds and springs.</li>
+<li><strong>Repeatable runs</strong>: with the same input and <code>--fixed-time</code>, a program plays physics the same way every run on the same computer.</li>
+</ul>
+<p class="more"><a href="help/categories/physics-3d.html">3D physics</a> · <a href="help/categories/physics-2d.html">2D physics</a></p>
+</div>
+<figure class="pair"><img src="images/crates.png" width="960" height="720" loading="lazy" alt="Orange crates tumbling onto a blue floor"><img src="images/cargo-hill.jpg" width="960" height="540" loading="lazy" alt="A truck carrying cargo over 2D hills"><figcaption>Crates in 3D, and Cargo Hill in 2D.</figcaption></figure>
+</section>
+
+<section class="feature" id="sound">
+<div>
+<h2>Sound</h2>
+<ul>
+<li><strong>WAV, MP3 and OGG</strong> sounds, and streamed music with <code>PlayMusic</code>.</li>
+<li><strong>3D sound</strong> from Blitz3D's listener and emitters.</li>
+<li><strong>Muffled and thinned sound</strong>: <code>ChannelLowPass</code> for a voice behind a door, <code>ChannelHighPass</code> for a radio.</li>
+<li><strong>Rooms</strong>: <code>WorldReverb "cave"</code> puts everything in a cave, a hall or under water, from 26 presets.</li>
+</ul>
+<p class="more"><a href="help/categories/audio.html">Sound in the help</a> · <a href="help/examples/soundfx.html">The sound effects example</a></p>
+</div>
+<figure><img src="images/feature-passage.jpg" width="960" height="540" loading="lazy" alt="A cave passage with a torch, leading out to palms and the sea"><figcaption>When the island's camera goes under water, its sounds are muffled with <code>ChannelLowPass</code> and heard in the underwater reverb.</figcaption></figure>
+</section>
+
+<section class="feature" id="models">
+<div>
+<h2>Models, levels and terrain</h2>
+<ul>
+<li><strong>Blitz3D's formats</strong>: <code>.x</code>, <code>.3ds</code>, <code>.b3d</code> and <code>.md2</code>, with their animation.</li>
+<li><strong>New formats</strong>: Wavefront <code>.obj</code> and glTF 2.0 (<code>.gltf</code>, <code>.glb</code>), so models from today's tools and asset stores load directly.</li>
+<li><strong>Quake 3 levels</strong> (<code>.bsp</code>) with their lightmaps.</li>
+<li><strong>Terrain</strong> from height maps, and meshes built vertex by vertex.</li>
+<li><strong>Images</strong> in PNG, BMP and JPEG.</li>
+</ul>
+<p class="more"><a href="help/categories/loading.html">Loading models in the help</a></p>
+</div>
+<figure><img src="images/feature-dustline.jpg" width="960" height="540" loading="lazy" alt="A colony on a purple planet: a landing pad, a monorail, rocks and crystals"><figcaption>Dustline: every building and rock is a glTF model.</figcaption></figure>
+</section>
+
+<section class="feature" id="game">
+<div>
+<h2>Menus, settings and tuning</h2>
+<p>The parts of a game around the gameplay, without writing them yourself.</p>
+<ul>
+<li><strong>A GUI</strong> for title menus, options, pause screens and HUDs: buttons, sliders, checkboxes and text fields. The mouse, the keys and a gamepad all work, and a theme file sets the look.</li>
+<li><strong>Saved settings</strong>: <code>SetPref "volume", 0.8</code>, and <code>PrefFloat</code> reads it back in the next run. No file code needed.</li>
+<li><strong>Live tuning</strong>: a value read with <code>Tweak</code> can be changed while the game runs, with a slider in the panel F1 opens.</li>
+<li><strong>Maths</strong>: <code>Clamp</code>, <code>Lerp</code>, <code>Ease</code>, <code>Noise</code> and more.</li>
+</ul>
+<p class="more"><a href="help/guides/menus-and-settings.html">The menus and settings guide</a> · <a href="help/cookbook/tuning.html">Tuning a game</a></p>
+</div>
+<figure><img src="images/feature-gui.jpg" width="800" height="600" loading="lazy" alt="A game's title menu with a name field and Play, Options and Quit buttons"><figcaption>A title menu made with the GUI commands.</figcaption></figure>
+</section>
+
+<section class="feature" id="editor">
+<div>
+<h2>An editor with everything in it</h2>
+<ul>
+<li><strong>Errors as you type</strong>, and completion for every command and your own functions.</li>
+<li><strong>F5 runs</strong>, and <strong>F1 opens the help</strong> for the word at the cursor.</li>
+<li><strong>The help is built in</strong>: a page for every command, seven tutorials, guides and recipes. It works offline.</li>
+<li><strong>The examples and five complete games</strong> open with a click, source and all.</li>
+<li>A <strong>command-line tool</strong>, <code>bolt</code>, for checking, running and exporting from a terminal.</li>
+</ul>
+<p class="more"><a href="help/index.html">The help, online</a></p>
+</div>
+<figure><img src="images/ide.png" width="1280" height="800" loading="lazy" alt="The editor: examples on the left, a program in the middle, help on the right"></figure>
+</section>
+
+<section class="feature" id="export">
+<div>
+<h2>Your game as an app</h2>
+<p><code>bolt export game/main.bb</code>, or File &gt; Export… in the editor, makes an app for players who do not have Bolt3D:</p>
+<ul>
+<li>a <strong>Mac app</strong> on macOS,</li>
+<li>a <strong>folder with an <code>.exe</code></strong> on Windows,</li>
+<li>a <strong>folder with a <code>.desktop</code> file</strong> on Linux.</li>
+</ul>
+<p>The app is native code by default. Its media go with it, and it saves in the player's own folder.</p>
+<p class="more"><a href="help/tutorials/07-your-game-as-an-app.html">The tutorial</a> · <a href="help/guides/export.html">The export guide</a></p>
+</div>
+<figure><img src="images/nimbus-roll.jpg" width="960" height="540" loading="lazy" alt="A ball rolling through a labyrinth above the clouds"><figcaption>Nimbus Roll, one of the five games that come with Bolt3D.</figcaption></figure>
+</section>
+
+<section class="feature" id="agents">
+<div>
+<h2>Made for AI coding agents too</h2>
+<p>An agent cannot watch a window, so <code>bolt run</code> can run a program unattended and leave what it can read:</p>
+<ul>
+<li><code>--headless</code>, <code>--frames</code> and <code>--fixed-time</code> for runs that repeat exactly,</li>
+<li><code>--shot</code> for screenshots, <code>--input</code> for scripted keys and mouse, <code>--dump-scene</code> for every entity at one frame,</li>
+<li><code>--json</code> for the whole result in one object.</li>
+</ul>
+<p><code>AGENTS.md</code> and a skill teach agents the loop, and <code>bolt new game</code> starts a game with menus, settings, credits and a self-test.</p>
+<p class="more"><a href="https://github.com/bolt3d-engine/bolt3d/blob/main/AGENTS.md">AGENTS.md</a></p>
+</div>
+<figure><img src="images/tensile.jpg" width="960" height="540" loading="lazy" alt="A first-person physics puzzle with a tether"><figcaption>TENSILE. Each game has a self-test mode a bot plays.</figcaption></figure>
+</section>
+
+<section class="feature" id="csharp">
+<div>
+<h2>The engine from C#</h2>
+<p>You do not need Blitz BASIC to use the engine underneath. It runs on .NET 10 with OpenGL and OpenAL.</p>
+<p class="more"><a href="https://github.com/bolt3d-engine/bolt3d/blob/main/docs/engine.md">The engine reference</a></p>
+</div>
+<pre><code>using Bolt;
+
+using var window = new Window(1280, 720, "Hello");
+
+while (window.IsOpen)
+{
+    if (window.Keyboard.WasPressed(Key.Escape)) window.Close();
+
+    using var frame = window.BeginFrame(new Color(100, 149, 237));
+}</code></pre>
+</section>
+
+<section class="platforms" id="platforms">
+<h2>Where it runs</h2>
+<table>
+<tr><th>Windows</th><td>Where Bolt3D is developed, and compared with real Blitz3D.</td></tr>
+<tr><th>macOS</th><td>Works on Apple silicon; the test suite passes.</td></tr>
+<tr><th>Linux</th><td>Early. The language, 2D and 3D basics and exported apps were tested on Fedora.</td></tr>
+</table>
+<p>Free and open source, under the Apache License 2.0. <a href="index.html#install">Install Bolt3D</a></p>
+</section>
+
+</main>
+<footer>
+<p>Bolt3D is made by Sviatoslav Kolesnyk together with Claude, under the Apache License 2.0. The media in the demo and the games belongs to <a href="https://github.com/bolt3d-engine/bolt3d/blob/main/samples/blitz/MEDIA-LICENCE.md">its authors</a>.</p>
+<p>Thanks to Mark Sibly and Blitz Research, who made Blitz3D and opened its source. Bolt3D is an independent project, not connected with Blitz Research.</p>
+</footer>
+</body>
+</html>
