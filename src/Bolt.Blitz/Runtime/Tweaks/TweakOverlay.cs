@@ -8,7 +8,7 @@ namespace Bolt.Blitz;
 /// in sections, as sliders and check boxes, and its Watch values. Drawn with a GUI of its own (the dark theme), over
 /// the window, never into the program's picture. Its keys: Up, Down and Tab choose, Left and Right change by a step
 /// (<see cref="TweakOverlayModel.Step"/>), R puts the chosen value (else the one under the pointer) back to its
-/// default, Ctrl+S (Command+S on macOS) saves tweaks.cfg. F1 and Escape belong to the window host, which opens and
+/// default, Ctrl+S (also Command+S on macOS) saves tweaks.cfg. F1 and Escape belong to the window host, which opens and
 /// closes it.</summary>
 internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
 {
@@ -94,9 +94,8 @@ internal sealed class TweakOverlay(TweakTable table, Func<string> saveFolder)
         int step = (keys.Contains(Key.Right) ? 1 : 0) - (keys.Contains(Key.Left) ? 1 : 0);
         if (step != 0 && Find(focused) is { } moved)
             table.Set(moved.Name, TweakOverlayModel.Step(moved, step));
-        bool command = OperatingSystem.IsMacOS()
-            ? held.Contains(Key.SuperLeft) || held.Contains(Key.SuperRight)
-            : held.Contains(Key.ControlLeft) || held.Contains(Key.ControlRight);
+        bool command = held.Contains(Key.ControlLeft) || held.Contains(Key.ControlRight)
+            || (OperatingSystem.IsMacOS() && (held.Contains(Key.SuperLeft) || held.Contains(Key.SuperRight)));
         if (keys.Contains(Key.S) && command)
             Save();
     }
