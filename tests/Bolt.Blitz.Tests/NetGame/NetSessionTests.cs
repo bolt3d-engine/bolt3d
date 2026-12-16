@@ -631,7 +631,7 @@ public class NetSessionTests
 
         public NetSession Accept(out INetConnection connection)
         {
-            var accepted = Task.Run(() =>
+            var accepted = OnOwnThread(() =>
             {
                 var c = _listener.Accept()!;
                 Assert.IsType<Hello>(FrameCodec.Read(c.Stream));

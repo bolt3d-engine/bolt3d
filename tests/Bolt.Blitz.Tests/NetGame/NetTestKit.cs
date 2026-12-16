@@ -111,6 +111,12 @@ internal static class NetTestKit
 
     public static byte[] Bytes(string text) => Encoding.Latin1.GetBytes(text);
 
+    /// <summary>Runs <paramref name="work"/> on a thread of its own: a host played by hand must accept and answer within
+    /// the joiner's ConnectTimeout (500 ms here), which a thread pool busy with other blocking tests can outlast before it
+    /// starts a Task.Run.</summary>
+    public static Task<T> OnOwnThread<T>(Func<T> work) =>
+        Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     /// <summary>Writes one frame on a raw connection (a test playing a peer by hand).</summary>
     public static void Write(INetConnection connection, Frame frame)
     {
