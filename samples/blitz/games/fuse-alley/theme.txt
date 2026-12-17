@@ -1,6 +1,6 @@
 ; theme.txt - the look of the menus, set with GuiTheme in src/settings.bb.
 ; The dark theme with a charcoal ground and the orange of a lit fuse. Keys not set here keep the dark theme's values;
-; docs/engine.md in Bolt's source lists them all ("Themes").
+; bolt help theme-keys lists them all.
 
 color = #2a2c36
 hover-color = #3a3d4b
