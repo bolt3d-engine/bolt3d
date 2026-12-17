@@ -13,6 +13,7 @@ Seven small programs for beginners. Each has a help page that builds it step by 
 - [A first 3D scene](tutorials/05-first-3d/main.bb): A camera, a light and a turning textured cube. (help: tutorials/05-first-3d)
 - [Shadows](tutorials/06-shadows/main.bb): The same scene with a floor and a light that casts shadows. (help: tutorials/06-shadows)
 - [Your game as an app](tutorials/07-your-game-as-an-app/main.bb): Star Catch, a small game to export as an app that plays without Bolt. (help: tutorials/07-your-game-as-an-app)
+- [Your own theme](tutorials/08-your-own-theme/main.bb): A title menu in a look of its own, from a theme file that can be changed while it runs. (help: tutorials/08-your-own-theme)
 
 ## Examples
 

@@ -63,10 +63,11 @@ These files were made for the project and carry its terms.
 - `tutorials/05-first-3d/media/checker/checker.png` (drawn by `tools/ExampleMedia/make-media.ps1`)
 - `tutorials/06-shadows/media/checker/checker.png` (drawn by `tools/ExampleMedia/make-media.ps1`)
 - `tutorials/07-your-game-as-an-app/icon.png` (drawn for Tutorial 7, the game's icon)
+- `tutorials/08-your-own-theme/media/meadow/panel.png` (drawn by `tools/ExampleMedia/make-media.ps1`)
 
 ## Credits of their own
 
-Eight folders have credits of their own:
+Nine folders have credits of their own:
 
 - the island demo: [island/CREDITS.md](island/CREDITS.md);
 - the Quake 3 level of the `level` example, which is under the GPL (version 2 or later), with the licence text in `level/media/oa_dm1/LICENSE.txt`: [level/CREDITS.md](level/CREDITS.md);

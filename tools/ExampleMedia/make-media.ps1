@@ -87,3 +87,26 @@ $rippleHeight = {
         0.05 * [Math]::Sin(11 * $u + 6 * $v + 4) + 0.04 * [Math]::Sin(4 * $u + 13 * $v + 3)
 }
 Save-NormalMap 'ripples-normal.png' 128 $rippleHeight 6
+
+# panel.png, 96x96 with alpha, for Tutorial 8 (samples/blitz/tutorials/08-your-own-theme/media/meadow): a cream panel
+# with a dark green frame and round corners, drawn as a theme's 9-slice (`panel.image = panel.png 32`): the 32 pixels at
+# each edge keep their size and the middle stretches. Not used by the help pages, so it is written to the tutorial only.
+$panelFile = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\samples\blitz\tutorials\08-your-own-theme\media\meadow\panel.png'))
+$panel = New-Object System.Drawing.Bitmap 96, 96, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+function Mix($a, $b, [double] $t) { $t = [Math]::Max(0, [Math]::Min(1, $t)); @(($a[0] + ($b[0] - $a[0]) * $t), ($a[1] + ($b[1] - $a[1]) * $t), ($a[2] + ($b[2] - $a[2]) * $t)) }
+for ($y = 0; $y -lt 96; $y++) {
+    for ($x = 0; $x -lt 96; $x++) {
+        # how far the pixel's middle is inside the rounded square (corner radius 24): negative outside
+        $px = $x + 0.5; $py = $y + 0.5
+        $qx = [Math]::Max(0, [Math]::Abs($px - 48) - 24); $qy = [Math]::Max(0, [Math]::Abs($py - 48) - 24)
+        $inside = 24 - [Math]::Sqrt($qx * $qx + $qy * $qy)
+        $alpha = Clamp (255 * ($inside + 0.5))
+        $cream = @((243 - $py / 12), (234 - $py / 12), (210 - $py / 10))   # a shade darker at the bottom
+        # the frame (5 pixels), a light line (2 pixels), then cream, each edge softened over a pixel
+        $c = Mix (Mix @(47, 93, 58) @(255, 250, 238) ($inside - 4.5)) $cream ($inside - 6.5)
+        $panel.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($alpha, (Clamp $c[0]), (Clamp $c[1]), (Clamp $c[2])))
+    }
+}
+[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($panelFile)) | Out-Null
+$panel.Save($panelFile, [System.Drawing.Imaging.ImageFormat]::Png)
+$panel.Dispose()

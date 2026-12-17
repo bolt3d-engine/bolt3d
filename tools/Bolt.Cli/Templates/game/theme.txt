@@ -1,6 +1,6 @@
 ; theme.txt - the look of the menus, set with GuiTheme in src/settings.bb.
 ; The dark theme with a navy ground and a gold accent. Keys not set here keep the dark theme's values;
-; docs/engine.md in Bolt's source lists them all ("Themes"). The accent is repeated in several keys on purpose.
+; bolt help theme-keys lists them all. The accent is repeated in several keys on purpose.
 
 color = #1f2742
 hover-color = #2b3558

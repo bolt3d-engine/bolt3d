@@ -3,7 +3,7 @@ using Bolt.Ide.Core;
 
 namespace Bolt.Ide.Tests.Core;
 
-/// <summary>The seven tutorials: programs in samples/blitz/tutorials, pages in docs/help/tutorials.</summary>
+/// <summary>The eight tutorials: programs in samples/blitz/tutorials, pages in docs/help/tutorials.</summary>
 public sealed partial class TutorialTests
 {
     static readonly string repo = ScannerTests.RepoRoot();
@@ -20,10 +20,10 @@ public sealed partial class TutorialTests
     static string Normalised(string text) => text.ReplaceLineEndings("\n").TrimEnd('\n', ' ', '\t');
 
     [Fact]
-    public void SevenTutorialsListed()
+    public void EightTutorialsListed()
     {
         var tutorials = Tutorials();
-        Assert.Equal(7, tutorials.Count);
+        Assert.Equal(8, tutorials.Count);
         foreach (var entry in tutorials)
         {
             Assert.True(File.Exists(entry.Path), entry.Path);
@@ -37,7 +37,7 @@ public sealed partial class TutorialTests
     public void TutorialsComeFirstInTheList()
     {
         var all = ExamplesList.Load(Path.Combine(helpFolder, "examples.md"), samples);
-        Assert.All(all.Take(7), e => Assert.Equal("Tutorials", e.Group));
+        Assert.All(all.Take(8), e => Assert.Equal("Tutorials", e.Group));
     }
 
     [Fact]

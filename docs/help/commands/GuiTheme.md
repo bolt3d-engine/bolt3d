@@ -6,7 +6,7 @@ Chooses the look of the GUI: one of the two built-in themes, or a theme file of 
 
 ## Things to know
 
-- A theme file holds one `key = value` line per setting, such as `button.color = #3a7bd5`; `;` starts a comment. Keys it does not set keep the dark theme's values. The keys are the ones `GuiStyle` takes; the [menus and settings guide](../guides/menus-and-settings.md) shows a whole file and names where the list of keys is.
+- A theme file holds one `key = value` line per setting, such as `button.color = #3a7bd5`; `;` starts a comment. Keys it does not set keep the dark theme's values. The keys are the ones `GuiStyle` takes; the [menus and settings guide](../guides/menus-and-settings.md) shows a whole file, [Theme keys](../guides/theme-keys.md) lists every key, and [Tutorial 8](../tutorials/08-your-own-theme.md) makes a theme step by step.
 - Fonts, images and sounds named in a theme file are found in the file's folder. Named with `GuiStyle` on a built-in theme, they are found in the program's folder, where `LoadImage` looks: the folder at the `GuiTheme` call, or at the first Gui command when there is none. A `ChangeDir` after that does not change where they are found; call `GuiTheme` again.
 - `GuiTheme` starts the look again: it drops what `GuiStyle` set before. Call `GuiStyle` after it.
 - Calling it in every frame costs little. A file is read again only when it has changed on the disk, and the same theme set again with no `GuiStyle` since is kept as it is.

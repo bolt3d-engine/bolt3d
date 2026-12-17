@@ -369,7 +369,7 @@ public sealed class DemoTests(ITestOutputHelper log)
 
     static bool IsDoor(Color p) => p.R is >= 100 and <= 140 && p.G is >= 60 and <= 100 && p.B is >= 20 and <= 60;
 
-    // ----- The IDE's seven tutorials (docs/help/tutorials): each opens its window, draws its scene, and ends by Esc (or, the
+    // ----- The IDE's eight tutorials (docs/help/tutorials): each opens its window, draws its scene, and ends by Esc (or, the
     // first, by a key). The picture at the end of the script is saved for looking at as
     // TutorialPictures/<name>.png in the test output folder. They move by frames, not by MilliSecs, and a 3D window
     // may present once more at its start, so the pictures are checked by their colours, not against a baseline.
@@ -461,6 +461,19 @@ public sealed class DemoTests(ITestOutputHelper log)
         Assert.Equal(80 * 20, Count(shot, 0, 570, 800, 20, p => p == basket));    // on the bottom row
         Assert.True(shot.Pixels.Count(p => p == new Color(250, 220, 60)) > 200, "no falling star");
         Assert.True(Count(shot, 0, 0, 300, 30, p => p == new Color(255, 255, 255)) > 50, "no score line");
+    }
+
+    /// <summary>The menu in the tutorial's own theme (media/meadow/theme.txt): the meadow green around it, the panel's
+    /// picture (its dark green frame), the green Play button and the brick-red Quit button. In the dark theme none of
+    /// these colours is drawn, so a theme that failed to load or apply fails here.</summary>
+    [Fact]
+    public void Tutorial_8_draws_the_menu_in_its_own_theme()
+    {
+        var (_, shot) = RunTutorial("08-your-own-theme", 0);
+        Assert.Equal(new Color(120, 170, 110), Pixel(shot, 20, 20));                                   // the meadow
+        Assert.True(shot.Pixels.Count(p => p == new Color(47, 93, 58)) > 1000, "no green frame: the panel's picture");
+        Assert.True(shot.Pixels.Count(p => p == new Color(62, 138, 79)) > 5000, "no green Play button");
+        Assert.True(shot.Pixels.Count(p => p == new Color(181, 82, 59)) > 5000, "no brick-red Quit button");
     }
 
     static int Count((int Width, int Height, Color[] Pixels) shot, int x, int y, int width, int height, Func<Color, bool> match)

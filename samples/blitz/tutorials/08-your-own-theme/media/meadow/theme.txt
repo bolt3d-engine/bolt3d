@@ -1,0 +1,48 @@
+; Meadow: the look of Tutorial 8's menu. One key = value a line; ; starts a comment.
+; A key this file does not set keeps the dark theme's value.
+
+; The colours of every control.
+color = #e9dfc4
+text-color = #2b2a22
+hover-color = #f3ebd5
+pressed-color = #d9cca8
+border-color = #b8a77e
+
+; Controls that have a colour of their own in the dark theme.
+textfield.color = #fffaf0
+slider.color = #d9cca8
+progress.color = #d9cca8
+
+; The accent, in every key that repeats it.
+fill-color = #3e8a4f
+focus-color = #2f6b3c
+button.primary.color = #3e8a4f
+button.primary.hover-color = #4a9a5c
+button.primary.pressed-color = #337342
+button.primary.text-color = #ffffff
+textfield.fill-color = #3e8a4f60
+
+; Shape and size.
+radius = 10
+border = 2
+padding = 12
+scale = 1.1
+
+; Fonts.
+font = gui 16
+button.font = gui-semibold 16
+label.title.font = gui-semibold 30
+label.title.text-color = #2f5d3a
+
+; Classes: the built-in muted and danger, and hint, a class of this menu's own.
+label.muted.text-color = #6b6450
+button.danger.color = #b5523b
+button.danger.hover-color = #c4614a
+button.danger.pressed-color = #9c4532
+button.danger.text-color = #ffffff
+label.hint.font = builtin 13
+label.hint.text-color = #7a705a
+
+; A picture behind the panel, stretched as a 9-slice: its 32-pixel edges keep their size.
+panel.image = panel.png 32
+panel.padding = 30

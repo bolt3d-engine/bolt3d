@@ -8,7 +8,7 @@ Welcome to Bolt. This is the help library of the Bolt editor. Pick a command or 
 
 ## Tutorials
 
-Seven short tutorials for beginners. Each builds a small program in a few steps, and the finished program is in the examples pane.
+Eight short tutorials for beginners. Each builds a small program in a few steps, and the finished program is in the examples pane.
 
 - [A first window](tutorials/01-first-window.md): `Graphics`, `Print`, `WaitKey`.
 - [Drawing](tutorials/02-drawing.md): `Cls`, `Color`, `Rect`, `Oval`, `Line`, `Flip`.
@@ -17,11 +17,13 @@ Seven short tutorials for beginners. Each builds a small program in a few steps,
 - [A first 3D scene](tutorials/05-first-3d.md): `CreateCamera`, `CreateLight`, `CreateCube`, `TurnEntity`.
 - [Shadows](tutorials/06-shadows.md): `LightShadows` and a floor.
 - [Your game as an app](tutorials/07-your-game-as-an-app.md): a small game, then File > Export.
+- [Your own theme](tutorials/08-your-own-theme.md): a theme file that gives a menu its own colours, fonts and a framed panel.
 
 ## Guides
 
 - [Exporting a game as an app](guides/export.md): the two kinds of app, the tools, what goes in, saves, signing and licences.
 - [Menus and settings](guides/menus-and-settings.md): a menu, an options screen saved with preferences, a HUD, Escape and text fields, and themes.
+- [Theme keys](guides/theme-keys.md): every key a GUI theme can set, with its value in the dark and the light look.
 
 ## Cookbook
 

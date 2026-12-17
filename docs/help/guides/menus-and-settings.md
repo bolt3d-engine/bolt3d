@@ -195,7 +195,7 @@ A setting is a key and a value. The key is `control.property`, `control.class.pr
 - `image`: a picture and a border in pixels, such as `panel.png 12`, drawn stretched around the border (a 9-slice).
 - `sound`: a sound file, played when a button is pressed or a check box is clicked.
 
-Every key with the value it has in both built-in themes is listed in Bolt's engine documentation, `docs/engine.md`, under "Themes" (in Bolt's source).
+Every key with the value it has in both built-in themes is on the page [Theme keys](theme-keys.md), and [Tutorial 8](../tutorials/08-your-own-theme.md) makes a theme of its own step by step.
 
 ### Changing the accent
 

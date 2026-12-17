@@ -185,7 +185,7 @@ played. `ChannelLowPass`/`ChannelHighPass` muffle or thin a channel, `WorldRever
   `PrefFloat` read back, also in the next run (the file `.prefs`, written on `Flip` and when the program ends).
 - Menus, options screens and HUDs: the `Gui…` commands (`GuiBegin`, `GuiPanel`, `GuiButton`, … `GuiEnd` before `Flip`,
   every frame), with `SetPref`/`Pref$` for the settings; `bolt run --input` drives the GUI (`key` lines navigate and
-  press, `type` lines type into a focused field). `bolt help menus-and-settings` is the guide. Whole examples: the games in `samples/blitz/games/` and `bolt new game`.
+  press, `type` lines type into a focused field). `bolt help menus-and-settings` is the guide, and `bolt help theme-keys` lists every key a `theme.txt` can set. Whole examples: the games in `samples/blitz/games/` and `bolt new game`.
 - `IsWindows()`, `IsLinux()`, `IsMacOS()` tell the program where it runs.
 
 ## Structure of a finished small game

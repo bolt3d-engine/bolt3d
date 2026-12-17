@@ -1,0 +1,7 @@
+Made for Bolt
+Author: the Bolt project
+
+The theme of Tutorial 8, written for it, and its panel picture, drawn by tools/ExampleMedia/make-media.ps1 (no outside
+source).
+
+Files: theme.txt, panel.png
