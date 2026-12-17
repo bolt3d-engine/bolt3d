@@ -31,16 +31,18 @@ nuget.org is `docs/nuget/README.md`; the shared metadata (authors, licence, repo
 
 ## Versions
 
-The version is `0.1.0-preview` by default (`VersionPrefix` and `VersionSuffix` in `Directory.Build.props`). Give
-another one at pack time:
+Bolt3D's version is `1.0.0` (`VersionPrefix` in `Directory.Build.props`). The packages are given a prerelease
+suffix when they are packed:
 
 ```bash
-dotnet pack Bolt.sln -c Release -o artifacts/nupkg -p:Version=0.2.0-preview
+dotnet pack Bolt.sln -c Release -o artifacts/nupkg -p:VersionSuffix=preview
 ```
 
-**Versions must be prereleases for now.** `Bolt.Physics` depends on a beta of BepuPhysics (`2.5.0-beta.33`), and NuGet
-refuses a stable package that depends on a prerelease (error NU5104). A stable version, such as 1.0.0, waits for a
-stable BepuPhysics 2.5.
+That makes `1.0.0-preview`; `-p:Version=1.0.1-preview` gives another version altogether.
+
+**Packages must be prereleases for now.** `Bolt.Physics` depends on a beta of BepuPhysics (`2.5.0-beta.33`), and
+NuGet refuses a stable package that depends on a prerelease (error NU5104), so a pack without a suffix fails. Stable
+packages wait for a stable BepuPhysics 2.5. The editor and the `bolt` command are not affected: they are 1.0.0.
 
 All six share one version and should be published together: each one depends on the exact versions of the others
 that it was built with.

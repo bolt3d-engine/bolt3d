@@ -1,0 +1,33 @@
+<Project>
+  <!-- The build number: the date and time of the commit being built, in UTC, as yyMMddHHmm (2612171427 for a commit
+       on 17 December 2026 at 14:27). It grows with every commit and is the same wherever that commit is built, also
+       from the installers' clones, which fetch one commit only (a count of commits would be 1 there). Outside a git
+       checkout it is 0. Assemblies carry it as AssemblyMetadata "BuildNumber", with "Commit" (the first 7 characters of its hash), and in
+       their file version (1.0.0.26351: the year's last two digits and the day of the year). The editor's About page
+       shows them. -p:BoltBuildNumber=... sets it by hand. -->
+  <Target Name="BoltBuildNumber" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo" Condition="'$(BoltCommitTime)' == ''">
+    <!-- Windows runs the command through cmd, where % must be doubled. -->
+    <PropertyGroup>
+      <BoltGitFormat Condition="'$(OS)' == 'Windows_NT'">%%ct.%%H</BoltGitFormat>
+      <BoltGitFormat Condition="'$(OS)' != 'Windows_NT'">%ct.%H</BoltGitFormat>
+    </PropertyGroup>
+    <Exec Command="git log -1 --format=$(BoltGitFormat)" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="BoltGitLog" />
+      <Output TaskParameter="ExitCode" PropertyName="BoltGitExit" />
+    </Exec>
+    <PropertyGroup Condition="'$(BoltGitExit)' == '0' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(BoltGitLog)', '^\d+\.[0-9a-f]+$'))">
+      <BoltCommitTime>$([System.DateTime]::UnixEpoch.AddSeconds($(BoltGitLog.Split('.')[0])))</BoltCommitTime>
+      <BoltCommit>$(BoltGitLog.Split('.')[1].Substring(0, 7))</BoltCommit>
+      <BoltBuildNumber Condition="'$(BoltBuildNumber)' == ''">$([System.DateTime]::Parse('$(BoltCommitTime)').ToString('yyMMddHHmm'))</BoltBuildNumber>
+      <FileVersion>$(VersionPrefix).$([System.DateTime]::Parse('$(BoltCommitTime)').ToString('yy'))$([System.DateTime]::Parse('$(BoltCommitTime)').DayOfYear.ToString('000'))</FileVersion>
+    </PropertyGroup>
+    <PropertyGroup>
+      <BoltBuildNumber Condition="'$(BoltBuildNumber)' == ''">0</BoltBuildNumber>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="BuildNumber" Value="$(BoltBuildNumber)" />
+      <AssemblyMetadata Include="Commit" Value="$(BoltCommit)" Condition="'$(BoltCommit)' != ''" />
+    </ItemGroup>
+  </Target>
+</Project>
