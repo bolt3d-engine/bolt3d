@@ -33,6 +33,9 @@ public partial class BrandTests
         var text = string.Join("\n", about.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<TextRun>().Select(r => r.Text));
         Assert.StartsWith("Bolt3D:", text);
         Assert.Contains("Bolt3D and Bolt are the same project", text);
+        // The version and the build that Directory.Build.targets writes: the commit's UTC time as yyMMddHHmm, and its
+        // short hash (build 0 and no commit only for a build outside a git checkout).
+        Assert.Matches(@"Version 1\.0\.0, build (\d{10} \(commit [0-9a-f]{7,}\)|0)", text);
 
         Assert.Equal("Bolt3D", WindowDialogs.Build("?", ["OK"], out _).Title);
     }
